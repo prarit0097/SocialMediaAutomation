@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".m4v", ".avi"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 INSTAGRAM_IMAGE_MAX_SIZE = (1080, 1350)
+MAX_IMAGE_PIXELS = 40_000_000  # reject decompression bombs before decoding pixel data
 INSTAGRAM_IMAGE_MIN_WIDTH = 320
 INSTAGRAM_ASPECT_RATIO_MIN = 0.8    # 4:5 portrait (most portrait allowed)
 INSTAGRAM_ASPECT_RATIO_MAX = 1.91   # 1.91:1 landscape (most landscape allowed)
@@ -84,6 +85,9 @@ def _optimize_local_image_for_instagram(media_url: str) -> str:
 
     try:
         with Image.open(io.BytesIO(source_bytes)) as image:
+            # Image.open only reads the header, so .size is known before any decoding.
+            if image.size[0] * image.size[1] > MAX_IMAGE_PIXELS:
+                raise MetaPermanentError("Image dimensions are too large. Use an image under 40 megapixels.")
             if getattr(image, "is_animated", False):
                 # Instagram cannot publish an animated GIF as an image post. Returning
                 # the raw .gif guaranteed a downstream publish failure + wasted retries;

@@ -13,7 +13,8 @@ from core.exceptions import MetaAPIError, MetaPermanentError, MetaPublishOutcome
 
 logger = logging.getLogger("meta_client")
 
-TRANSIENT_GRAPH_ERROR_CODES = {2, 4, 17, 32, 613}
+# 80001-80014: Business Use Case rate limits (pages, IG, ads, etc.).
+TRANSIENT_GRAPH_ERROR_CODES = {2, 4, 17, 32, 613, *range(80001, 80015)}
 TRANSIENT_GRAPH_ERROR_SUBCODES = {2207003, 2207027, 2207051}
 FINAL_WRITE_REJECTION_CODES = {4, 10, 17, 32, 100, 102, 190, 200, 299, 368, 613, 9007, 36003}
 FINAL_WRITE_REJECTION_SUBCODES = (2207006, 2207027, 2207042, 2207050)
@@ -442,7 +443,7 @@ class MetaClient:
                     time.sleep(2.0 * attempt)
                     continue
         raise MetaTransientError(
-            f"IG resumable upload failed after {attempts} attempts: {last_error}"
+            f"IG resumable upload failed after {attempts} attempts: {type(last_error).__name__}"
         )
 
     def publish_instagram_media(self, ig_user_id: str, page_access_token: str, creation_id: str) -> dict:
@@ -742,8 +743,15 @@ class MetaClient:
 
         # Instagram media insights metrics vary by media type and API version.
         # Query one-by-one with fallback params to maximize compatibility.
-        metrics = ["views", "impressions", "reach", "likes", "comments", "shares", "saved"]
-        total_value_metrics = {"views", "impressions", "reach", "likes", "comments", "shares", "saved"}
+        # Only metrics we store: 'impressions' was removed for IG media in Graph v22,
+        # 'reach' was never used, and likes/comments come from the media node above
+        # (insights only queried for them when the node lookup returned nothing).
+        metrics = ["views", "shares", "saved"]
+        if likes_count is None:
+            metrics.append("likes")
+        if comments_count is None:
+            metrics.append("comments")
+        total_value_metrics = set(metrics)
 
         for metric in metrics:
             params_list = [{"access_token": page_access_token, "metric": metric}]
@@ -789,9 +797,6 @@ class MetaClient:
                 continue
 
             if metric == "views" and views_count is None:
-                views_count = metric_value
-            elif metric == "impressions" and views_count is None:
-                # Fallback so rows are not blank when `views` is unavailable.
                 views_count = metric_value
             elif metric == "likes" and likes_count is None:
                 likes_count = metric_value
@@ -955,11 +960,12 @@ class MetaClient:
                     time.sleep(1.0 + attempt * 0.5)
                     continue
                 raise MetaTransientError(
-                    f"Meta API network error after {attempts} attempts: {exc}"
+                    # Never embed exc text: it carries the request URL incl. access_token/client_secret.
+                    f"Meta API network error after {attempts} attempts: {type(exc).__name__}"
                 ) from exc
 
         # Safety fallback; execution should have already raised above.
-        raise MetaTransientError(f"Meta API network error: {last_error}")
+        raise MetaTransientError(f"Meta API network error: {type(last_error).__name__}")
 
     def _transient_retry_attempts(self) -> int:
         try:
@@ -1203,6 +1209,7 @@ class MetaClient:
         if (
             code == -2
             or code in TRANSIENT_GRAPH_ERROR_CODES
+            or error.get("is_transient") is True
             or subcode in TRANSIENT_GRAPH_ERROR_SUBCODES
             or "timeout" in (user_title or "").lower()
             or code == 9007

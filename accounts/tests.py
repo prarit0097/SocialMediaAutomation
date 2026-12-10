@@ -60,7 +60,7 @@ class AccountsLandingTests(TestCase):
             user=user,
             subscription_plan=UserProfile.SUBSCRIPTION_PLAN_TRIAL,
             subscription_status=UserProfile.SUBSCRIPTION_STATUS_ACTIVE,
-            subscription_expires_on=timezone.now().date() - timedelta(days=1),
+            subscription_expires_on=timezone.localdate() - timedelta(days=1),
         )
         self.client.login(username="expiredroot", password="pass12345")
 
@@ -152,7 +152,7 @@ class AccountsLandingTests(TestCase):
             user=user,
             subscription_plan=UserProfile.SUBSCRIPTION_PLAN_TRIAL,
             subscription_status=UserProfile.SUBSCRIPTION_STATUS_ACTIVE,
-            subscription_expires_on=timezone.now().date() - timedelta(days=1),
+            subscription_expires_on=timezone.localdate() - timedelta(days=1),
         )
         self.client.login(username="expiredhelp", password="pass12345")
 
@@ -250,7 +250,7 @@ class AccountsLandingTests(TestCase):
             user=user,
             subscription_plan=UserProfile.SUBSCRIPTION_PLAN_TRIAL,
             subscription_status=UserProfile.SUBSCRIPTION_STATUS_ACTIVE,
-            subscription_expires_on=timezone.now().date() - timedelta(days=1),
+            subscription_expires_on=timezone.localdate() - timedelta(days=1),
         )
         state = "expiredgooglestate"
         session = self.client.session
@@ -305,7 +305,7 @@ class AccountsLandingTests(TestCase):
             user=user,
             subscription_plan=UserProfile.SUBSCRIPTION_PLAN_TRIAL,
             subscription_status=UserProfile.SUBSCRIPTION_STATUS_ACTIVE,
-            subscription_expires_on=timezone.now().date() - timedelta(days=1),
+            subscription_expires_on=timezone.localdate() - timedelta(days=1),
         )
 
         response = self.client.post("/login/", {"username": "expiredlogin", "password": "pass12345"})
@@ -322,3 +322,82 @@ class AccountsLandingTests(TestCase):
             response = self.client.get("/signup/google/start/")
         self.assertEqual(response.status_code, 302)
         self.assertIn("accounts.google.com/o/oauth2/v2/auth", response.url)
+
+
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    LOGIN_FAILURE_LIMIT=3,
+    LOGIN_USER_FAILURE_LIMIT=3,
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "accounts-audit-tests"}},
+)
+class LoginHardeningTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_admin_login_is_locked_after_repeated_failures(self):
+        get_user_model().objects.create_superuser(username="boss", email="boss@example.com", password="pass12345")
+        for _ in range(3):
+            self.client.post("/admin/login/", {"username": "boss", "password": "wrong"})
+
+        response = self.client.post("/admin/login/?next=/admin/", {"username": "boss", "password": "pass12345"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Too many failed login attempts")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_admin_login_rejects_non_staff_and_admits_staff(self):
+        get_user_model().objects.create_user(username="plain", password="pass12345")
+        get_user_model().objects.create_superuser(username="boss2", email="b2@example.com", password="pass12345")
+
+        denied = self.client.post("/admin/login/?next=/admin/", {"username": "plain", "password": "pass12345"})
+        self.assertEqual(denied.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        ok = self.client.post("/admin/login/?next=/admin/", {"username": "boss2", "password": "pass12345"})
+        self.assertEqual(ok.status_code, 302)
+        self.assertEqual(ok.url, "/admin/")
+
+    def test_login_honors_safe_next_and_ignores_external_next(self):
+        get_user_model().objects.create_user(username="nexter", password="pass12345")
+
+        safe = self.client.post("/login/?next=/dashboard/scheduler/", {"username": "nexter", "password": "pass12345"})
+        self.assertEqual(safe.url, "/dashboard/scheduler/")
+
+        self.client.logout()
+        unsafe = self.client.post("/login/", {"username": "nexter", "password": "pass12345", "next": "https://evil.example.com/"})
+        self.assertNotIn("evil.example.com", unsafe.url)
+
+    def test_signup_error_param_shows_only_known_messages(self):
+        known = self.client.get("/signup/", {"error": "unverified_email"})
+        self.assertContains(known, "Google signup requires a verified email")
+
+        legacy = self.client.get("/signup/", {"error": "Google signup is not configured"})
+        self.assertContains(legacy, "Google signup is not configured")
+
+        injected = self.client.get("/signup/", {"error": "Call 555-0100 to claim your refund"})
+        self.assertNotContains(injected, "555-0100")
+
+    @patch("accounts.views.requests.get")
+    @patch("accounts.views.requests.post")
+    def test_google_signup_with_overlong_email_gets_valid_username(self, mock_post, mock_get):
+        state = "longstate"
+        session = self.client.session
+        session["google_oauth_state"] = state
+        session.save()
+        cache.set(f"google_oauth_state:{state}", {"issued": True}, timeout=600)
+        mock_post.return_value = Mock(status_code=200, content=b"{}", json=Mock(return_value={"access_token": "t"}))
+        email = ("a" * 60) + "@" + ("b" * 100) + ".example.com"
+        mock_get.return_value = Mock(
+            status_code=200, content=b"{}", json=Mock(return_value={"email": email, "email_verified": True})
+        )
+
+        with self.settings(
+            GOOGLE_OAUTH_CLIENT_ID="cid",
+            GOOGLE_OAUTH_CLIENT_SECRET="csecret",
+            GOOGLE_OAUTH_REDIRECT_URI="http://testserver/signup/google/callback/",
+        ):
+            response = self.client.get("/signup/google/callback/", {"code": "abc", "state": state})
+
+        self.assertEqual(response.status_code, 302)
+        user = get_user_model().objects.get(email=email)
+        self.assertLessEqual(len(user.username), 150)

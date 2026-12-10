@@ -11,6 +11,7 @@
   </ul>
   <form method="post" class="form-grid">
     {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
     {% if google_signup_ready %}
       <div class="login-social-priority">
         <a class="btn google-auth-btn google-auth-btn-priority" href="{% url 'google_signup_start' %}" aria-label="Continue with Google" data-pixel-event="Lead" data-pixel-custom-event="GoogleSignupStart" data-pixel-source="login_page_google">

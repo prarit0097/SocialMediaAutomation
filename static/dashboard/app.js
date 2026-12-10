@@ -92,7 +92,7 @@
     const compact = text.replace(/\s+/g, " ").trim();
     const lowered = compact.toLowerCase();
     if (statusCode === 413) {
-      return "Uploaded media is larger than the current server upload limit. Increase VPS nginx client_max_body_size or upload a smaller file.";
+      return "File is too large to upload. Please choose a smaller file.";
     }
     if (statusCode === 502 || statusCode === 504) {
       return "Upstream service is temporarily unavailable. Retry once.";
@@ -984,11 +984,16 @@
   if (connectBtn) {
     const runWithConnectLoading = withButtonLoading(connectBtn, "Connect Facebook + Instagram", "Connecting...");
     connectBtn.addEventListener("click", async () => {
-      await runWithConnectLoading(async () => {
-        const data = await fetchJSON("/auth/meta/start");
-        trackPixelEvent("MetaConnectStart", { source: "accounts_page" }, true);
-        window.location.href = data.auth_url;
-      });
+      try {
+        await runWithConnectLoading(async () => {
+          const data = await fetchJSON("/auth/meta/start");
+          if (!data || !data.auth_url) throw new Error("Could not start Facebook login. Please try again.");
+          trackPixelEvent("MetaConnectStart", { source: "accounts_page" }, true);
+          window.location.href = data.auth_url;
+        });
+      } catch (err) {
+        showAppToast(err.message, "error");
+      }
     });
   }
 
@@ -1311,10 +1316,9 @@
     const prefillPlatform = scheduleParams.get("platform");
     const prefillMessage = scheduleParams.get("message");
     const prefillScheduledFor = scheduleParams.get("scheduled_for");
-    const planningItemId = scheduleParams.get("planning_item");
+    let planningItemId = scheduleParams.get("planning_item");
     const accountIdInput = scheduleForm.querySelector("[name='account_id']");
     const platformInput = scheduleForm.querySelector("[name='platform']");
-    const pageNameInput = document.getElementById("scheduleAccountPageName");
     const schedulerAccountNameMap = new Map();
     let schedulerAccountMapLoaded = false;
     let schedulerAssistTimer = null;
@@ -1447,22 +1451,6 @@
       }
     };
 
-    const setSchedulerPageName = (name, accountId) => {
-      if (!pageNameInput) return;
-      const safeName = String(name || "").trim();
-      if (!accountId) {
-        pageNameInput.value = "";
-        pageNameInput.placeholder = "Type/select Account ID to view page name";
-        return;
-      }
-      if (safeName) {
-        pageNameInput.value = safeName;
-        return;
-      }
-      pageNameInput.value = "";
-      pageNameInput.placeholder = "Account ID found nahi hua. Connected Accounts me check karein.";
-    };
-
     const loadSchedulerAccountMap = async () => {
       if (schedulerAccountMapLoaded) return;
       try {
@@ -1498,14 +1486,12 @@
       if (!accountIdInput) return;
       const accountId = Number(accountIdInput.value);
       if (!accountId || Number.isNaN(accountId)) {
-        setSchedulerPageName("", null);
         await loadSchedulerAssist(null);
         return;
       }
       if (!schedulerAccountMapLoaded) {
         await loadSchedulerAccountMap();
       }
-      setSchedulerPageName(schedulerAccountNameMap.get(accountId) || "", accountId);
       await loadSchedulerAssist(accountId);
     };
 
@@ -1693,6 +1679,12 @@
       if (scheduleSubmitBtn.disabled) return;
       const formData = new FormData(scheduleForm);
       if (bulkToggle && bulkToggle.checked) { await submitBulk(formData); return; }
+      if (!Number(formData.get("account_id"))) {
+        const el = document.getElementById("scheduleResult");
+        if (el) el.textContent = "Select an account.";
+        showAppToast("Select an account.", "error");
+        return;
+      }
       const payload = new FormData();
       payload.append("account_id", String(Number(formData.get("account_id"))));
       payload.append("platform", String(formData.get("platform") || ""));
@@ -1738,16 +1730,20 @@
         }, true);
         // If this post came from a planning calendar item, mark it Scheduled (link the two).
         if (planningItemId) {
-          fetch(`/api/planning/calendar/${encodeURIComponent(planningItemId)}/`, {
+          const linkedItemId = planningItemId;
+          planningItemId = null; // link only the first post scheduled from this item
+          fetch(`/api/planning/calendar/${encodeURIComponent(linkedItemId)}/`, {
             method: "PATCH",
             headers: { "X-CSRFToken": csrfToken, "Content-Type": "application/json" },
             credentials: "same-origin",
             body: JSON.stringify({ status: "scheduled" }),
-          }).catch(() => {});
+          })
+            .then((res) => { if (!res.ok) throw new Error(); })
+            .catch(() => showAppToast("Post scheduled, but the planning item could not be marked Scheduled.", "error"));
         }
+        // reset() leaves the hidden account_id (and the picker) as-is, so keep assist in sync with it.
         scheduleForm.reset();
-        setSchedulerPageName("", null);
-        await loadSchedulerAssist(null);
+        await refreshSchedulerPageName();
         await loadScheduledPosts();
       } catch (err) {
         resultEl.textContent = `Error: ${err.message}`;
@@ -1756,10 +1752,6 @@
     });
   }
 
-  const metaAppConfigForm = document.getElementById("metaAppConfigForm");
-  const saveMetaAppConfigBtn = document.getElementById("saveMetaAppConfigBtn");
-  const metaAppConfigResult = document.getElementById("metaAppConfigResult");
-  const metaAppSecretState = document.getElementById("metaAppSecretState");
   const profileForm = document.getElementById("profileForm");
   const saveProfileBtn = document.getElementById("saveProfileBtn");
   const profileResult = document.getElementById("profileResult");
@@ -1779,64 +1771,6 @@
   const profileExpiryPreview = document.getElementById("profileExpiryPreview");
   const subscriptionShell = document.getElementById("subscriptionShell");
   const subscriptionResult = document.getElementById("subscriptionResult");
-
-  if (metaAppConfigForm && saveMetaAppConfigBtn) {
-    const runWithMetaConfigLoading = withButtonLoading(
-      saveMetaAppConfigBtn,
-      "Save Meta Configuration",
-      "Saving..."
-    );
-
-    metaAppConfigForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const formData = new FormData(metaAppConfigForm);
-      const payload = {
-        meta_app_id: String(formData.get("meta_app_id") || "").trim(),
-        meta_app_secret: String(formData.get("meta_app_secret") || "").trim(),
-        meta_redirect_uri: String(formData.get("meta_redirect_uri") || "").trim(),
-      };
-
-      if (metaAppConfigResult) {
-        metaAppConfigResult.textContent = "";
-        metaAppConfigResult.classList.remove("is-success", "is-error");
-      }
-
-      try {
-        const data = await runWithMetaConfigLoading(() =>
-          fetchJSON("/dashboard/meta-app-config/", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-CSRFToken": csrfToken,
-            },
-            body: JSON.stringify(payload),
-          })
-        );
-
-        const warningText = data.warning ? ` ${String(data.warning)}` : "";
-        if (metaAppConfigResult) {
-          metaAppConfigResult.textContent = `${String(data.message || "Meta app configuration saved.")}${warningText}`;
-          metaAppConfigResult.classList.add("is-success");
-        }
-        if (metaAppSecretState) {
-          if (data.meta_app_secret_configured && data.meta_app_secret_masked) {
-            metaAppSecretState.textContent = `Current secret: ${data.meta_app_secret_masked}`;
-          } else {
-            metaAppSecretState.textContent = "No secret configured yet.";
-          }
-        }
-        const secretInput = metaAppConfigForm.querySelector("#metaAppSecretInput");
-        if (secretInput instanceof HTMLInputElement) {
-          secretInput.value = "";
-        }
-      } catch (err) {
-        if (metaAppConfigResult) {
-          metaAppConfigResult.textContent = `Error: ${err.message}`;
-          metaAppConfigResult.classList.add("is-error");
-        }
-      }
-    });
-  }
 
   function profileInitials(firstName, lastName, email) {
     const first = String(firstName || "").trim();
@@ -2044,7 +1978,7 @@
 
     const openRazorpayCheckout = async (plan, triggerButton) => {
       if (!razorpayKey) {
-        const msg = "Razorpay not configured. Please set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.";
+        const msg = "Payments are temporarily unavailable. Please contact support.";
         setSubscriptionMessage(msg, true);
         showAppToast(msg, "error");
         return;
@@ -2057,6 +1991,13 @@
       }
 
       const defaultText = triggerButton ? triggerButton.textContent : "Pay Now";
+      // Stays disabled while checkout is open/processing so a second click can't create a second order.
+      const resetButton = () => {
+        if (triggerButton) {
+          triggerButton.disabled = false;
+          triggerButton.textContent = defaultText;
+        }
+      };
       if (triggerButton) {
         triggerButton.disabled = true;
         triggerButton.textContent = "Creating Order...";
@@ -2108,14 +2049,28 @@
           },
           handler: async (response) => {
             try {
-              const verify = await fetchJSON("/dashboard/subscription/verify-payment/", {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "X-CSRFToken": csrfToken,
-                },
-                body: JSON.stringify(response || {}),
-              });
+              const verifyOnce = () =>
+                fetchJSON("/dashboard/subscription/verify-payment/", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken,
+                  },
+                  body: JSON.stringify(response || {}),
+                });
+              // Auto-capture can lag the checkout callback by a few seconds; retry while pending.
+              let verify;
+              for (let attempt = 1; ; attempt += 1) {
+                try {
+                  verify = await verifyOnce();
+                  break;
+                } catch (verifyErr) {
+                  const pending = /capture is still pending/i.test(String(verifyErr && verifyErr.message));
+                  if (!pending || attempt >= 6) throw verifyErr;
+                  setSubscriptionMessage("Confirming your payment with Razorpay...", false);
+                  await new Promise((resolve) => window.setTimeout(resolve, 3000));
+                }
+              }
               const msg = String(verify.message || "Payment successful and verified.");
               setSubscriptionMessage(msg, false);
               showAppToast(msg, "success");
@@ -2134,28 +2089,28 @@
                 window.location.href = "/dashboard/subscription/";
               }, 900);
             } catch (err) {
-              const msg = `Payment captured but verification failed: ${err.message}`;
+              const paymentId = String((response && response.razorpay_payment_id) || "");
+              const msg = `Payment received but plan activation is pending. Please contact support${paymentId ? ` with payment ID ${paymentId}` : ""}.`;
               setSubscriptionMessage(msg, true);
               showAppToast(msg, "error");
+              // Money was already taken: keep Pay disabled so a retry can't charge twice.
             }
           },
           modal: {
             ondismiss: () => {
               setSubscriptionMessage("Payment popup closed. You can retry anytime.", false);
+              resetButton();
             },
           },
         });
 
+        if (triggerButton) triggerButton.textContent = "Processing...";
         checkout.open();
       } catch (err) {
         const msg = `Unable to start payment: ${err.message}`;
         setSubscriptionMessage(msg, true);
         showAppToast(msg, "error");
-      } finally {
-        if (triggerButton) {
-          triggerButton.disabled = false;
-          triggerButton.textContent = defaultText;
-        }
+        resetButton();
       }
     };
 
@@ -2206,8 +2161,8 @@
 
   function toIndianDateTime(value) {
     if (!value) return "";
+    // Browser-local time (same tz the scheduler form uses), labelled so it isn't ambiguous.
     return new Date(value).toLocaleString("en-IN", {
-      timeZone: "Asia/Kolkata",
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -2215,6 +2170,7 @@
       minute: "2-digit",
       second: "2-digit",
       hour12: true,
+      timeZoneName: "short",
     });
   }
 

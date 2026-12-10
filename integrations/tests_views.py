@@ -503,7 +503,7 @@ class IntegrationsViewTests(TestCase):
         self.assertEqual(by_id["58"]["connectability"], "connectable")
         self.assertIn("Connect Facebook + Instagram", by_id["58"]["reason"])
 
-    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={})
+    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.debug_token")
     @patch("integrations.views.MetaClient.get_managed_pages")
     @patch("integrations.views.MetaClient.exchange_code_for_token")
@@ -564,7 +564,7 @@ class IntegrationsViewTests(TestCase):
         self.assertIsNone(cache.get(f"meta_pages_catalog:{self.user.id}"))
         self.assertTrue(MetaUserToken.objects.filter(user=self.user).exists())
 
-    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={})
+    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.exchange_code_for_token", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.get_managed_pages")
     @patch("integrations.views.MetaClient.debug_token", side_effect=MetaAPIError("Inventory temporarily unavailable"))
@@ -583,7 +583,30 @@ class IntegrationsViewTests(TestCase):
         self.assertEqual(business_page.access_token, "previous")
         self.assertTrue(self.client.get("/api/accounts/sync-status/").json()["warning"])
 
-    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={})
+    @patch("integrations.views.MetaClient.exchange_code_for_token", side_effect=MetaAPIError("bad code"))
+    def test_meta_callback_code_exchange_error_returns_reconnect_error(self, _exchange):
+        cache.set("meta_oauth_state:bad", {"user_id": self.user.id}, timeout=600)
+        response = self.client.get("/auth/meta/callback", {"code": "abc", "state": "bad"})
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("Reconnect", response.json()["error"])
+
+    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", side_effect=MetaAPIError("down"))
+    @patch("integrations.views.MetaClient.exchange_code_for_token", return_value={"access_token": "short-token"})
+    def test_meta_callback_long_lived_failure_does_not_store_short_token(self, _exchange, _long_lived):
+        cache.set("meta_oauth_state:short", {"user_id": self.user.id}, timeout=600)
+        response = self.client.get("/auth/meta/callback", {"code": "abc", "state": "short"})
+        self.assertEqual(response.status_code, 502)
+        self.assertFalse(MetaUserToken.objects.filter(user=self.user).exists())
+
+    @patch("integrations.views.cache.delete", return_value=False)
+    @patch("integrations.views.MetaClient.exchange_code_for_token")
+    def test_meta_callback_rejects_state_already_consumed(self, exchange, _delete):
+        cache.set("meta_oauth_state:raced", {"user_id": self.user.id}, timeout=600)
+        response = self.client.get("/auth/meta/callback", {"code": "abc", "state": "raced"})
+        self.assertEqual(response.status_code, 400)
+        exchange.assert_not_called()
+
+    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.exchange_code_for_token", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.get_managed_pages", return_value=[])
     @patch("integrations.views.MetaClient.debug_token", return_value={"data": {"is_valid": True, "scopes": []}})
@@ -609,7 +632,7 @@ class IntegrationsViewTests(TestCase):
         self.assertEqual(self.client.get("/api/accounts/sync-status/").json()["facebook_connected_total"], 0)
         debug.assert_called_once_with("user-token")
 
-    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={})
+    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.exchange_code_for_token", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.get_managed_pages", return_value=[
         {"id": "direct", "name": "Direct", "access_token": "page-token"},
@@ -639,7 +662,7 @@ class IntegrationsViewTests(TestCase):
         self.assertIn("pages_manage_posts", status["missing_permissions"])
         self.assertEqual(status["resync_status"], "pending")
 
-    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={})
+    @patch("integrations.views.MetaClient.exchange_user_token_for_long_lived", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.exchange_code_for_token", return_value={"access_token": "user-token"})
     @patch("integrations.views.MetaClient.get_managed_pages", return_value=[
         {"id": "retained", "name": "Retained", "access_token": "page-token", "instagram_business_account": {"id": "revoked-ig"}},

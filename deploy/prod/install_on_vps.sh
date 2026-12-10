@@ -11,7 +11,8 @@ TLS_DIR="/etc/letsencrypt/live/${DOMAIN}"
 SITE_CONFIG="/etc/nginx/sites-available/postzyo"
 ENABLED_SITE="/etc/nginx/sites-enabled/postzyo"
 export APP_INTERNAL_PORT
-compose=(docker compose -f "${COMPOSE_FILE}")
+# Interpolate from the repo-root .env (compose would otherwise read deploy/prod/.env).
+compose=(docker compose --env-file .env -f "${COMPOSE_FILE}")
 
 if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sh
@@ -53,14 +54,15 @@ if [ ! -f .env ]; then
 fi
 
 if ! grep -q "^POSTGRES_PASSWORD=" .env; then
-  echo "POSTGRES_PASSWORD=change-this-strong-db-password" >> .env
+  echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
 fi
+POSTGRES_PASSWORD_VALUE="$(grep -m1 "^POSTGRES_PASSWORD=" .env | cut -d= -f2-)"
 if ! grep -q "^APP_INTERNAL_PORT=" .env; then
   echo "APP_INTERNAL_PORT=${APP_INTERNAL_PORT}" >> .env
 fi
 
 if ! grep -q "^DATABASE_URL=" .env; then
-  echo "DATABASE_URL=postgres://social_admin:change-this-strong-db-password@db:5432/social_automation" >> .env
+  echo "DATABASE_URL=postgres://social_admin:${POSTGRES_PASSWORD_VALUE}@db:5432/social_automation" >> .env
 fi
 if ! grep -q "^REDIS_URL=" .env; then
   echo "REDIS_URL=redis://redis:6379/0" >> .env
@@ -68,6 +70,28 @@ fi
 if ! grep -q "^CACHE_BACKEND=" .env; then
   echo "CACHE_BACKEND=redis" >> .env
 fi
+
+validate_env() {
+  local bad=0 placeholders
+  if grep -Eq "^DATABASE_URL=[\"']?sqlite" .env; then
+    echo "[ERROR] DATABASE_URL points at SQLite. Use postgres://USER:PASSWORD@db:5432/DB in production." >&2
+    bad=1
+  fi
+  if grep -Eiq "^DEBUG=[\"']?(true|1|yes|on)" .env; then
+    echo "[ERROR] DEBUG is enabled. Set DEBUG=False in production." >&2
+    bad=1
+  fi
+  placeholders="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*=.*change-this' .env | cut -d= -f1 || true)"
+  if [ -n "${placeholders}" ]; then
+    echo "[ERROR] Replace the change-this placeholder values for: $(echo ${placeholders})" >&2
+    bad=1
+  fi
+  if [ "${bad}" -ne 0 ]; then
+    echo "[ERROR] Fix .env in ${APP_DIR} and rerun the installer." >&2
+    exit 1
+  fi
+}
+validate_env
 
 start_app() {
   local db_ready=false

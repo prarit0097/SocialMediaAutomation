@@ -37,6 +37,11 @@ if [[ "${mode}" == bootstrap ]]; then
 fi
 
 cat <<NGINX
+map \$upstream_http_strict_transport_security \$postzyo_${mode}_hsts {
+    "" "max-age=31536000";
+    default "";
+}
+
 server {
     listen 80;
     server_name ${names};
@@ -60,11 +65,12 @@ if [[ "${mode}" == production ]]; then
   cat <<NGINX
 
 server {
-    listen 443 ssl;
+    listen 443 ssl http2;
     server_name www.${domain};
     ssl_certificate ${tls_dir}/fullchain.pem;
     ssl_certificate_key ${tls_dir}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     return 308 https://${domain}\$request_uri;
 }
@@ -74,12 +80,15 @@ fi
 cat <<NGINX
 
 server {
-    listen 443 ssl;
+    listen 443 ssl http2;
     server_name ${domain};
     ssl_certificate ${tls_dir}/fullchain.pem;
     ssl_certificate_key ${tls_dir}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
-    client_max_body_size 100m;
+    # App limit is 100 MiB; headroom for multipart overhead (matches the container nginx).
+    client_max_body_size 105m;
+    # Fallback HSTS only when Django did not send its own (keeps its includeSubDomains/preload).
+    add_header Strict-Transport-Security \$postzyo_${mode}_hsts always;
 NGINX
 
 if [[ "${mode}" == staging ]]; then

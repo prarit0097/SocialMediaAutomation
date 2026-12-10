@@ -2,7 +2,10 @@ import calendar
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import models
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 from django.utils import timezone
 
 
@@ -24,7 +27,7 @@ class HomepageLead(models.Model):
 
 
 def _default_subscription_expiry():
-    return timezone.now().date() + timedelta(days=TRIAL_PERIOD_DAYS)
+    return timezone.localdate() + timedelta(days=TRIAL_PERIOD_DAYS)
 
 
 class UserProfile(models.Model):
@@ -91,7 +94,7 @@ class UserProfile(models.Model):
         return base_date.replace(year=base_date.year + years, day=min(day, max_day))
 
     def _normalized_subscription_state(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         normalized_plan = (self.subscription_plan or "").strip() or self.SUBSCRIPTION_PLAN_TRIAL
         if normalized_plan.lower() == "starter":
             normalized_plan = self.SUBSCRIPTION_PLAN_TRIAL
@@ -124,14 +127,14 @@ class UserProfile(models.Model):
 
     def activate_trial(self, commit: bool = True):
         self.subscription_plan = self.SUBSCRIPTION_PLAN_TRIAL
-        self.subscription_expires_on = timezone.now().date() + timedelta(days=TRIAL_PERIOD_DAYS)
+        self.subscription_expires_on = timezone.localdate() + timedelta(days=TRIAL_PERIOD_DAYS)
         self.subscription_status = self.SUBSCRIPTION_STATUS_ACTIVE
         if commit:
             self.save(update_fields=["subscription_plan", "subscription_status", "subscription_expires_on", "updated_at"])
 
     def activate_paid_plan(self, billing_cycle: str, commit: bool = True):
         cycle = str(billing_cycle or "").strip().lower()
-        today = timezone.now().date()
+        today = timezone.localdate()
         normalized_plan, _, expires_on = self._normalized_subscription_state()
         base_date = today
         # Preserve remaining prepaid time from ANY active paid plan (Monthly/Yearly),
@@ -159,7 +162,7 @@ def is_user_subscription_active(user_id) -> bool:
 
     Fail-OPEN: an account with no owner, or any unexpected error, resolves to True so
     background publishing/insights are never wrongly blocked. A brand-new profile is
-    created with an active 1-day trial, so freshly-created users (incl. tests) pass.
+    created with an active 3-day trial, so freshly-created users (incl. tests) pass.
     """
     if not user_id:
         return True
@@ -169,3 +172,9 @@ def is_user_subscription_active(user_id) -> bool:
         return profile.subscription_status == UserProfile.SUBSCRIPTION_STATUS_ACTIVE
     except Exception:  # noqa: BLE001 - never block background work on a lookup error
         return True
+
+
+@receiver(post_save, sender=UserProfile)
+def _clear_subscription_access_cache(sender, instance, **kwargs):
+    # Same key as dashboard.middleware.SubscriptionAccessMiddleware, so admin/plan edits apply now.
+    cache.delete(f"sub_profile:{instance.user_id}")

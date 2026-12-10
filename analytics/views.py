@@ -3,6 +3,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone as dt_timezone
 from collections import defaultdict
+from zoneinfo import ZoneInfo
 from numbers import Number
 
 from django.conf import settings
@@ -30,7 +31,14 @@ from integrations.models import ConnectedAccount
 from integrations.services import deactivate_if_current_oauth_failure
 from publishing.models import WAITING_STATES, ScheduledPost
 
-from .ai_service import AIInsightsError, active_ai_model, generate_profile_ai_insights
+from .ai_service import (
+    AI_DAILY_LIMIT_MESSAGE,
+    AIInsightsError,
+    active_ai_model,
+    consume_ai_daily_quota,
+    refund_ai_daily_quota,
+    generate_profile_ai_insights,
+)
 from .models import BulkInsightRefreshRun, InsightSnapshot
 from .refresh_lock import acquire_insight_refresh, release_insight_refresh
 from .services import (
@@ -42,7 +50,7 @@ from .services import (
     build_post_stats_summary,
     fetch_and_store_insights,
 )
-from .tasks import refresh_account_insights_snapshot
+from .tasks import DAILY_HEAVY_COLLECTION_MODE, refresh_account_insights_snapshot
 
 logger = logging.getLogger("analytics")
 ENGAGEMENT_SCORE_WEIGHTS = {
@@ -222,7 +230,10 @@ def _reconcile_bulk_run_progress(run: BulkInsightRefreshRun | None) -> BulkInsig
                 InsightSnapshot.objects.filter(
                     fetched_at__gte=locked.started_at,
                     account__user_id=locked.user_id,
+                    # Bulk-run tasks store daily_heavy snapshots; manual refreshes must not count.
+                    payload__metadata__collection_mode=DAILY_HEAVY_COLLECTION_MODE,
                 )
+                .order_by()
                 .values("account_id")
                 .distinct()
                 .count()
@@ -369,7 +380,7 @@ def _load_single_account_insights(
             return None, JsonResponse(
                 {
                     "error": "Failed to fetch insights from Meta",
-                    "details": _sanitize_error_text(str(exc), "Meta temporarily returned an unreadable error response."),
+                    "details": "Meta returned an error for this profile. Try again shortly or reconnect the profile.",
                 },
                 status=502,
             )
@@ -413,7 +424,7 @@ def _resolve_linked_account(account: ConnectedAccount, user=None):
     if user is not None:
         extra["user"] = user
     if account.platform == "facebook" and account.ig_user_id:
-        return ConnectedAccount.objects.filter(platform="instagram", page_id=account.ig_user_id, **extra).first()
+        return ConnectedAccount.objects.filter(platform="instagram", page_id=account.ig_user_id, **extra).order_by("-updated_at", "-id").first()
     if account.platform == "instagram":
         return ConnectedAccount.objects.filter(platform="facebook", ig_user_id=account.page_id, **extra).order_by("-updated_at").first()
     return None
@@ -633,7 +644,6 @@ def _top_posts_snapshot(posts: list[dict], limit: int = 5) -> list[dict]:
                 "platform": row.get("platform"),
                 "published_at": row.get("published_at").isoformat() if row.get("published_at") else None,
                 "message_preview": _short_text(row.get("message")),
-                "media_url": row.get("media_url"),
                 "views": row.get("views"),
                 "likes": row.get("likes"),
                 "comments": row.get("comments"),
@@ -804,6 +814,8 @@ def _median(values: list[float]) -> float | None:
 
 
 def _weekday_slot(dt: datetime) -> tuple[str, str]:
+    # Bucket in the app's local zone (CELERY_TIMEZONE); UTC hours mislead IST users.
+    dt = dt.astimezone(ZoneInfo(settings.CELERY_TIMEZONE))
     weekday = dt.strftime("%a")
     start_hour = (dt.hour // 2) * 2
     end_hour = (start_hour + 2) % 24
@@ -932,6 +944,7 @@ def _build_scheduler_assist_payload(data: dict) -> dict:
         "page_name": data.get("page_name"),
         "combined": bool(data.get("combined")),
         "generated_at": timezone.now().isoformat(),
+        "timezone": settings.CELERY_TIMEZONE,  # best_time_slots labels are in this zone
         "platforms": platform_payload,
     }
 
@@ -1260,14 +1273,19 @@ def ai_profile_insights(request: HttpRequest, account_id: int) -> JsonResponse:
     if error_response:
         return error_response
 
+    if not consume_ai_daily_quota(request.user.id):
+        return JsonResponse({"error": AI_DAILY_LIMIT_MESSAGE}, status=429)
+
     ai_context = _ai_context_payload(insight_data, focus)
     try:
         ai_analysis = generate_profile_ai_insights(ai_context, focus=focus)
     except AIInsightsError as exc:
+        logger.warning("ai profile insights failed account_id=%s error=%s", account.id, exc)
+        refund_ai_daily_quota(request.user.id)
         return JsonResponse(
             {
                 "error": "AI insights unavailable",
-                "details": _sanitize_error_text(str(exc), "OpenAI insight generation failed."),
+                "details": "AI insight generation failed. Please try again later.",
             },
             status=502,
         )

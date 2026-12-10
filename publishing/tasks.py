@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 from datetime import timedelta
 
 from celery import shared_task
@@ -24,6 +25,7 @@ logger = logging.getLogger("publishing")
 IG_MAX_CONCURRENT_PUBLISH = 3
 FB_MAX_OUTSTANDING_PUBLISH = 12
 DISPATCH_LOCK_ID = 0x504F53545A594F
+IG_FINAL_WRITE_MIN_BUDGET_SECONDS = 90
 OUTCOME_MESSAGE = "Meta may have accepted this post. Check the destination and contact support before posting it again."
 
 
@@ -259,7 +261,12 @@ def _defer(post, exc):
     )
 
 
-def _before_final_write(post):
+def _before_final_write(post, started=None):
+    if post.platform == INSTAGRAM and started is not None:
+        remaining = settings.CELERY_TASK_SOFT_TIME_LIMIT - (time.monotonic() - started)
+        if remaining < IG_FINAL_WRITE_MIN_BUDGET_SECONDS:
+            # Retrying reuses the saved container; a soft-limit kill mid-publish would leave OUTCOME_UNKNOWN.
+            raise MetaTransientError("Not enough task time left to publish safely. The scheduler will retry.")
     with transaction.atomic():
         claim = _owned_claim(post).select_for_update().filter(stage="preparing").first()
         if claim is None:
@@ -290,7 +297,7 @@ def _unknown(post, upload_id="", external_id=None, delay=0):
 def _retry_transient(post, exc):
     now = timezone.now()
     message = str(exc).lower()
-    rate_limited = bool(re.search(r"code=(?:4|17|32|613)(?:\D|$)", message)) or "rate-limit" in message or "meta app usage" in message
+    rate_limited = bool(re.search(r"code=(?:4|17|32|613|800\d\d)(?:\D|$)", message)) or "rate-limit" in message or "meta app usage" in message
     quota_exhausted = isinstance(exc, InstagramQuotaExhausted) or (
         isinstance(exc, MetaAPIError) and _is_ig_quota_rejection(post, exc)
     )
@@ -334,13 +341,14 @@ def _is_ig_quota_rejection(post, exc):
 
 @shared_task(name="publishing.tasks.publish_post_task")
 def publish_post_task(post_id, claim_generation=None):
+    started = time.monotonic()
     post, status = _claim(post_id, claim_generation)
     if post is None:
         return {"status": status, "post_id": post_id}
     try:
         if post.platform == INSTAGRAM:
             _check_meta_usage_and_throttle()
-        result = publish_scheduled_post(post, before_final_write=lambda: _before_final_write(post))
+        result = publish_scheduled_post(post, before_final_write=lambda: _before_final_write(post, started))
         if isinstance(result, tuple):
             video_id, external_id = result
             _unknown(post, upload_id=video_id, external_id=external_id, delay=30)

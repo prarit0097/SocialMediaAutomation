@@ -233,6 +233,10 @@ def _hydrate_missing_stats_from_cache(stats: dict, cached_stats: dict | None) ->
     return hydrated
 
 
+def _first_not_none(*values):
+    return next((v for v in values if v is not None), None)
+
+
 def build_comparison_rows(accounts: list[dict], published_posts: list[dict]) -> list[dict]:
     fb = next((row for row in accounts if row.get("platform") == FACEBOOK), {})
     ig = next((row for row in accounts if row.get("platform") == "instagram"), {})
@@ -254,19 +258,20 @@ def build_comparison_rows(accounts: list[dict], published_posts: list[dict]) -> 
     ig_recent_comments = _aggregate_recent_post_metric(published_posts, "instagram", "total_comments")
     ig_recent_shares = _aggregate_recent_post_metric(published_posts, "instagram", "total_shares")
     ig_recent_saves = _aggregate_recent_post_metric(published_posts, "instagram", "total_saves")
-    _ig_interaction_parts = [v for v in (ig_recent_likes, ig_recent_comments, ig_recent_shares, ig_recent_saves) if v]
+    _ig_interaction_parts = [v for v in (ig_recent_likes, ig_recent_comments, ig_recent_shares, ig_recent_saves) if v is not None]
     ig_recent_interactions = sum(_ig_interaction_parts) if _ig_interaction_parts else None
 
     rows = [
         {"metric": "Total Followers", "facebook": fb_summary.get("total_followers"), "instagram": ig_summary.get("total_followers"), "window": "Current", "group": "profile"},
         {"metric": "Total Following", "facebook": fb_summary.get("total_following"), "instagram": ig_summary.get("total_following"), "window": "Current", "group": "profile"},
         {"metric": "Total Media Count", "facebook": fb_summary.get("total_post_share"), "instagram": _metric_value(ig_insights, ["media_count"], strategy="last"), "window": "Current", "group": "profile"},
-        {"metric": "Total Reach", "facebook": None, "instagram": _metric_value(ig_insights, ["reach"], strategy="sum"), "window": "Last 7 days", "group": "engagement"},
+        # IG reach is a daily unique-reach series; summing 7 days over-counts repeat viewers.
+        {"metric": "Total Reach (sum of daily)", "facebook": None, "instagram": _metric_value(ig_insights, ["reach"], strategy="sum"), "window": "Last 7 days", "group": "engagement"},
         {"metric": "Total Profile Views", "facebook": _metric_value(fb_insights, ["page_views_total"], strategy="sum"), "instagram": None, "window": "Last 7 days", "group": "engagement"},
         {"metric": "Total Accounts Engaged", "facebook": None, "instagram": None, "window": "Last 7 days", "group": "engagement"},
         {"metric": "Total Interactions", "facebook": _metric_value(fb_insights, ["page_post_engagements"], strategy="sum"), "instagram": ig_recent_interactions, "window": "Last 7 days", "group": "engagement"},
         {"metric": "Total Views", "facebook": None, "instagram": None, "window": "Last 7 days", "group": "performance"},
-        {"metric": "Total Likes", "facebook": _metric_value(fb_insights, ["page_actions_post_reactions_like_total"], strategy="sum") or fb_recent_likes, "instagram": ig_recent_likes, "window": "Last 7 days", "group": "performance"},
+        {"metric": "Total Likes", "facebook": _first_not_none(_metric_value(fb_insights, ["page_actions_post_reactions_like_total"], strategy="sum"), fb_recent_likes), "instagram": ig_recent_likes, "window": "Last 7 days", "group": "performance"},
         {"metric": "Total Comments", "facebook": fb_recent_comments, "instagram": ig_recent_comments, "window": "Last 7 days", "group": "performance"},
         {"metric": "Total Shares", "facebook": fb_recent_shares, "instagram": ig_recent_shares, "window": "Last 7 days", "group": "performance"},
         {"metric": "Total Saves", "facebook": None, "instagram": ig_recent_saves, "window": "Last 7 days", "group": "performance"},

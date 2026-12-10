@@ -1,23 +1,22 @@
-﻿FROM python:3.10-slim
+﻿FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system appuser \
+# All native deps ship as wheels (psycopg[binary], Pillow, gevent, cryptography),
+# so no compiler or libpq headers are needed in the image.
+RUN groupadd --system appuser \
     && useradd --system --gid appuser --create-home --home-dir /home/appuser appuser
 
 COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . /app/
-RUN mkdir -p /app/staticfiles /app/media \
-    && chown -R appuser:appuser /app /home/appuser
+COPY --chown=appuser:appuser . /app/
+# /app itself must stay writable: celery beat writes celerybeat-schedule into the cwd.
+RUN chown appuser:appuser /app \
+    && install -d -o appuser -g appuser /app/staticfiles /app/media
 
 USER appuser
 

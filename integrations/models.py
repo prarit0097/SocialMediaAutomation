@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 
 from core.constants import PLATFORM_CHOICES
-from core.fields import EncryptedTextField
+from core.fields import EncryptedTextField, TokenDecryptionError
 
 
 class ConnectedAccountQuerySet(models.QuerySet):
@@ -17,7 +17,7 @@ class ConnectedAccountQuerySet(models.QuerySet):
 class ConnectedAccount(models.Model):
     platform = models.CharField(max_length=20, choices=PLATFORM_CHOICES)
     page_id = models.CharField(max_length=100)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name='connected_accounts')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='connected_accounts')
     page_name = models.CharField(max_length=255)
     ig_user_id = models.CharField(max_length=100, blank=True, null=True)
     profile_picture_url = models.URLField(max_length=1000, blank=True, default="")
@@ -45,11 +45,23 @@ class ConnectedAccount(models.Model):
         return f"{self.page_name} ({self.platform})"
 
     def save(self, *args, update_fields=None, **kwargs):
-        if not self._state.adding and (update_fields is None or "access_token" in update_fields):
+        if not self._state.adding and (update_fields is None or "access_token" in update_fields) and self._token_changed():
             self.token_generation = uuid4()
             if update_fields is not None:
                 update_fields = {*update_fields, "token_generation"}
         return super().save(*args, update_fields=update_fields, **kwargs)
+
+    def _token_changed(self) -> bool:
+        # Rotate on a new token, and also on reactivation (reconnect with the same token),
+        # so a stale task's compare-and-set on the old generation can't deactivate it again.
+        try:
+            row = type(self).objects.filter(pk=self.pk).values_list("access_token", "is_active").first()
+        except TokenDecryptionError:
+            return True
+        if row is None:
+            return True
+        stored_token, was_active = row
+        return stored_token != self.access_token or (self.is_active and not was_active)
 
 
 class MetaUserToken(models.Model):

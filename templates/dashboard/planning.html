@@ -71,12 +71,12 @@
       <h3>Create Pillar / Tag</h3>
       <form id="planningTagForm" class="planning-tag-form">
         {% csrf_token %}
-        <input type="text" name="name" placeholder="Name" required>
-        <select name="category">
+        <input type="text" name="name" placeholder="Name" aria-label="Tag name" required>
+        <select name="category" aria-label="Tag category">
           <option value="pillar">Pillar</option>
           <option value="tag">Tag</option>
         </select>
-        <input type="color" name="color" value="#1f6feb">
+        <input type="color" name="color" value="#1f6feb" aria-label="Tag color">
         <button type="submit" class="btn muted">Create</button>
       </form>
       <div id="planningTagsList" class="planning-tags-list"></div>

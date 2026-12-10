@@ -18,7 +18,7 @@ Read the [Postzyo engineering overview](https://praritsidana.com/projects/postzy
 - Encrypted token storage at rest using Fernet-backed model field
 
 ## Stack
-- Django 5.x
+- Django 5.2 LTS
 - PostgreSQL
 - Celery + Redis + Celery Beat
 - Django templates + lightweight JavaScript
@@ -34,7 +34,7 @@ Read the [Postzyo engineering overview](https://praritsidana.com/projects/postzy
 - `core/` constants, exceptions, encrypted field, Meta client
 
 ## 1) Prerequisites
-- Python 3.10+
+- Python 3.12 (the Docker image uses 3.12; 3.10+ works locally)
 - PostgreSQL
 - Redis
 - Meta developer app with required permissions
@@ -55,7 +55,7 @@ Update `.env` values:
 - `META_APP_ID`
 - `META_APP_SECRET`
 - `META_REDIRECT_URI` (default: `http://localhost:8000/auth/meta/callback`)
-- optional `FERNET_KEY`
+- `FERNET_KEY` (optional locally; **required in production** — the app refuses to boot with `DEBUG=False` and no `FERNET_KEY`/`FERNET_KEYS`)
 - optional automation tuning:
   - `DAILY_INSIGHTS_ENABLED=True`
   - `DAILY_INSIGHTS_SCHEDULE_HOUR=5`
@@ -65,10 +65,12 @@ Update `.env` values:
 - `OPENAI_API_KEY` (required for AI Insights page)
 - `OPENAI_MODEL` (default: `gpt-4o-mini`)
 - `OPENAI_TIMEOUT_SECONDS` (default: `45`)
-- production security (recommended when domain + HTTPS enabled):
-  - `SECURE_SSL_REDIRECT=True`
-  - `SESSION_COOKIE_SECURE=True`
-  - `CSRF_COOKIE_SECURE=True`
+- production security (with `DEBUG=False` the app refuses to boot unless the secure-cookie settings are on):
+  - `SESSION_COOKIE_SECURE=True` (mandatory in production)
+  - `CSRF_COOKIE_SECURE=True` (mandatory in production)
+  - `TRUST_REVERSE_PROXY=True` (required behind the nginx TLS proxy)
+  - `SECURE_SSL_REDIRECT=True` (only together with `TRUST_REVERSE_PROXY=True`, otherwise boot fails to prevent a redirect loop)
+  - `CACHE_BACKEND=redis` (mandatory in production)
   - `SESSION_COOKIE_AGE=2592000` (30 days persistent login)
   - `SESSION_EXPIRE_AT_BROWSER_CLOSE=False`
   - `SESSION_SAVE_EVERY_REQUEST=True`
@@ -93,6 +95,10 @@ Terminal 1:
 ```bash
 python manage.py runserver
 ```
+
+On Windows the default prefork pool does not work; add `--pool=threads` (or `--pool=solo`) to the
+worker commands, as `start_celery_cluster.ps1` does. Note the threads pool does not enforce
+Celery task time limits.
 
 Terminal 2:
 ```bash
@@ -206,6 +212,32 @@ Routine update after new commits:
 
 ```bash
 bash deploy/prod/update_on_vps.sh
+```
+
+The update script records the current commit, builds the new image, runs `deploy/prod/backup.sh`
+(skip with `SKIP_BACKUP=1`), stops web/workers, migrates, collects static, starts everything and
+polls `http://127.0.0.1:${APP_INTERNAL_PORT}/login/`. If any step fails it checks out the previous
+commit (detached HEAD), rebuilds and restarts; migrations are not reverted, so restore the latest
+dump if the old code cannot run on the new schema.
+
+Backups (Postgres `pg_dump -Fc` + media tarball into `/var/backups/postzyo`, 14-day retention):
+
+```bash
+bash deploy/prod/backup.sh
+# nightly: /etc/cron.d/postzyo-backup
+# 15 3 * * * root bash /opt/apps/postzyo/deploy/prod/backup.sh >> /var/log/postzyo-backup.log 2>&1
+```
+
+Copy the backup directory offsite (rclone/rsync); see the header of `backup.sh`.
+
+The installer only manages the host Nginx site while it matches a rendered template. After a template
+change in `deploy/nginx/render_host_proxy.sh`, apply it by hand:
+
+```bash
+bash deploy/nginx/render_host_proxy.sh production postzyo.com 18010 > /tmp/postzyo.conf
+cp /etc/nginx/sites-available/postzyo /root/postzyo.conf.bak
+install -m 0644 /tmp/postzyo.conf /etc/nginx/sites-available/postzyo
+nginx -t && systemctl reload nginx || cp /root/postzyo.conf.bak /etc/nginx/sites-available/postzyo
 ```
 
 ## 10) Notes

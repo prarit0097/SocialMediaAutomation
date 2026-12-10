@@ -347,7 +347,14 @@
         if (alertEl) { alertEl.hidden = false; alertEl.style.display = "flex"; }
       }
     })
-    .catch(() => {});
+    .catch(() => {
+      const bar = document.getElementById("homeStatsBar");
+      if (!bar) return;
+      const note = document.createElement("p");
+      note.className = "result-note is-error";
+      note.textContent = "Couldn't load your stats. Refresh the page to try again.";
+      bar.appendChild(note);
+    });
 })();
 </script>
 

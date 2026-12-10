@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from mcp.server.fastmcp import FastMCP
 
@@ -14,6 +15,12 @@ server = FastMCP(
         "for the Postzyo Django project."
     ),
 )
+
+
+def _redact_redis_url(url: str) -> str:
+    """host:port/db only, so the password in REDIS_URL never reaches MCP output."""
+    parsed = urlsplit(str(url or ""))
+    return f"{parsed.scheme}://{parsed.hostname or ''}:{parsed.port or 6379}{parsed.path}"
 
 
 def build_redis_queue_status(max_keys: int = 20) -> dict:
@@ -56,7 +63,7 @@ def build_redis_queue_status(max_keys: int = 20) -> dict:
         rows.append({"key": key, "type": key_type, "size": size})
 
     return {
-        "redis_url": settings.REDIS_URL,
+        "redis_url": _redact_redis_url(settings.REDIS_URL),
         "ping": bool(client.ping()),
         "dbsize": client.dbsize(),
         "keys": rows,

@@ -1,4 +1,5 @@
-﻿from django.core.exceptions import ValidationError
+﻿from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from core.constants import FACEBOOK, INSTAGRAM
@@ -9,13 +10,16 @@ from .models import ScheduledPost
 
 class ScheduledPostModelTests(TestCase):
     def setUp(self):
+        user = get_user_model().objects.create_user(username="model-owner")
         self.fb_account = ConnectedAccount.objects.create(
+            user=user,
             platform=FACEBOOK,
             page_id="1",
             page_name="FB",
             access_token="token",
         )
         self.ig_account = ConnectedAccount.objects.create(
+            user=user,
             platform=INSTAGRAM,
             page_id="2",
             page_name="IG",

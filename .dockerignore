@@ -6,9 +6,9 @@
 # Version control / tooling
 .git
 .gitignore
-.github
 .omx
 .code-review-graph
+.pytest_cache
 
 # Python caches / local virtualenv
 __pycache__
@@ -19,19 +19,13 @@ venv
 
 # Local databases / build artifacts (prod uses Postgres + volumes)
 *.sqlite3
-db.sqlite3
-test_db.sqlite3
 staticfiles/
 media/
 celerybeat-schedule*
 *.log
 
-# Local-only Node prototype (not used by the Django app)
-backend/node_modules
-frontend/node_modules
-
-# Misc local files
-backups/
+# Docs / local-only files (nothing under docs/ is read at runtime)
+docs/
 mcp_outputs/
 *.md
 !README.md

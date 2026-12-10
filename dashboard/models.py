@@ -16,9 +16,14 @@ class SubscriptionOrder(models.Model):
     billing_cycle = models.CharField(max_length=40)
     title = models.CharField(max_length=140, blank=True)
     price_label = models.CharField(max_length=80, blank=True)
+    # Amount/currency the Razorpay order was created for; null on orders made before these fields.
+    amount_paise = models.PositiveIntegerField(blank=True, null=True)
+    currency = models.CharField(max_length=8, blank=True, default="")
     razorpay_payment_id = models.CharField(max_length=120, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
     consumed_at = models.DateTimeField(blank=True, null=True)
+    # Set when a full refund / lost dispute pulled the plan's time back off the subscription.
+    refunded_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -1,3 +1,4 @@
+from django.db import IntegrityError
 from django.http import JsonResponse
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -58,8 +59,11 @@ def follow_up(request):
             "error": "Too many requests. Try again later or send the team a message through Help.",
         }, status=429)
 
-    HomepageLead.objects.get_or_create(
-        email=form.cleaned_data["email"],
-        defaults={"name": form.cleaned_data["name"]},
-    )
+    try:
+        HomepageLead.objects.get_or_create(
+            email=form.cleaned_data["email"],
+            defaults={"name": form.cleaned_data["name"]},
+        )
+    except IntegrityError:
+        pass  # A concurrent submit already saved this email.
     return JsonResponse(accepted)

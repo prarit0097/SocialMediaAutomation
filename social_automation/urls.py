@@ -1,13 +1,20 @@
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.urls import include, path
 from django.views.generic import RedirectView
 
 from accounts.seo import robots_txt, sitemap_xml
-from accounts.views import landing_page
+from accounts.views import AdminLoginView, landing_page
 from core.media_views import serve_media
 
 urlpatterns = [
+    # Admin login goes through the app login view so the brute-force lockout applies here too.
+    path(
+        "admin/login/",
+        AdminLoginView.as_view(authentication_form=AdminAuthenticationForm, redirect_authenticated_user=False),
+        name="admin_login",
+    ),
     path("admin/", admin.site.urls),
     path("favicon.ico", RedirectView.as_view(url=f"{settings.STATIC_URL}favicon.svg", permanent=False)),
     path("robots.txt", robots_txt, name="robots"),

@@ -14,7 +14,10 @@ $pythonCmd = if (Test-Path $venvPython) { "`"$venvPython`"" } else { "python" }
 Write-Host "Starting Celery cluster from: $ProjectPath"
 Write-Host "Python command: $pythonCmd"
 
-$publishWorker = "$pythonCmd -m celery -A social_automation worker -l INFO -Q publish --pool=threads -c 4 -n publish@%h"
+# Windows has no prefork pool, so each worker uses --pool=threads to keep -c 4 concurrency
+# (--pool=solo would run one task at a time). Caveat: the threads pool does NOT enforce
+# CELERY_TASK_SOFT_TIME_LIMIT / CELERY_TASK_TIME_LIMIT, so a hung task is never killed locally.
+$publishWorker ="$pythonCmd -m celery -A social_automation worker -l INFO -Q publish --pool=threads -c 4 -n publish@%h"
 $insightsWorker = "$pythonCmd -m celery -A social_automation worker -l INFO -Q insights --pool=threads -c 4 -n insights@%h"
 $beat = "$pythonCmd -m celery -A social_automation beat -l INFO"
 

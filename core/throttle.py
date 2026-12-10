@@ -62,26 +62,43 @@ def is_ip_rate_limited(request, scope: str, rate: str) -> bool:
     return hits is not None and hits > count
 
 
-def _login_fail_key(request) -> str:
-    return f"login_fail:{client_ip(request)}"
+def _login_fail_keys(request, username: str = "") -> list[str]:
+    # Count per IP and per username so a botnet rotating IPs still trips the lockout.
+    keys = [f"login_fail:{client_ip(request)}"]
+    name = str(username or "").strip().lower()
+    if name:
+        keys.append(f"login_fail_user:{name}")
+    return keys
 
 
-def is_login_locked(request) -> bool:
-    limit = int(getattr(settings, "LOGIN_FAILURE_LIMIT", 10) or 10)
+def _login_fail_limits() -> tuple[int, int]:
+    ip_limit = int(getattr(settings, "LOGIN_FAILURE_LIMIT", 10) or 10)
+    # The username limit is much higher than the IP limit so a stranger can't
+    # cheaply lock a known account (e.g. admin) out with a handful of bad guesses.
+    user_limit = int(getattr(settings, "LOGIN_USER_FAILURE_LIMIT", ip_limit * 5) or ip_limit * 5)
+    return ip_limit, user_limit
+
+
+def is_login_locked(request, username: str = "") -> bool:
+    ip_limit, user_limit = _login_fail_limits()
     try:
-        return int(cache.get(_login_fail_key(request), 0)) >= limit
+        return any(
+            int(cache.get(key, 0) or 0) >= (user_limit if key.startswith("login_fail_user:") else ip_limit)
+            for key in _login_fail_keys(request, username)
+        )
     except Exception:  # noqa: BLE001
         return False
 
 
-def note_login_failure(request) -> None:
+def note_login_failure(request, username: str = "") -> None:
     window = int(getattr(settings, "LOGIN_FAILURE_WINDOW_SECONDS", 900) or 900)
-    _atomic_hit(_login_fail_key(request), window)
+    for key in _login_fail_keys(request, username):
+        _atomic_hit(key, window)
 
 
-def reset_login_failures(request) -> None:
+def reset_login_failures(request, username: str = "") -> None:
     try:
-        cache.delete(_login_fail_key(request))
+        cache.delete_many(_login_fail_keys(request, username))
     except Exception:  # noqa: BLE001
         pass
 

@@ -10,7 +10,6 @@ from typing import Iterable
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-VENV_PYTHON = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
 
 
 def bootstrap_django() -> None:
@@ -70,22 +69,6 @@ class SnapshotBundle:
     response: dict
 
 
-def _latest_snapshots_by_account(account_ids: Iterable[int]) -> dict[int, object]:
-    bootstrap_django()
-
-    from analytics.models import InsightSnapshot
-
-    latest_by_account: dict[int, object] = {}
-    snapshots = (
-        InsightSnapshot.objects.filter(account_id__in=list(account_ids))
-        .select_related("account")
-        .order_by("account_id", "-fetched_at")
-    )
-    for snapshot in snapshots:
-        latest_by_account.setdefault(snapshot.account_id, snapshot)
-    return latest_by_account
-
-
 def load_cached_snapshot_response(account) -> SnapshotBundle | None:
     bootstrap_django()
 
@@ -120,10 +103,12 @@ def resolve_linked_account(account):
 
     from integrations.models import ConnectedAccount
 
+    # Same owner only: another user may have connected the same page.
+    owned = ConnectedAccount.objects.filter(user_id=account.user_id).order_by("-updated_at", "-id")
     if account.platform == "facebook" and account.ig_user_id:
-        return ConnectedAccount.objects.filter(platform="instagram", page_id=account.ig_user_id).first()
+        return owned.filter(platform="instagram", page_id=account.ig_user_id).first()
     if account.platform == "instagram":
-        return ConnectedAccount.objects.filter(platform="facebook", ig_user_id=account.page_id).order_by("-updated_at").first()
+        return owned.filter(platform="facebook", ig_user_id=account.page_id).first()
     return None
 
 
@@ -143,7 +128,12 @@ def latest_post_times_by_account(account_ids: Iterable[int]) -> dict[int, dateti
     }
 
     unresolved = set(account_ids)
-    snapshots = InsightSnapshot.objects.filter(account_id__in=account_ids).order_by("account_id", "-fetched_at")
+    snapshots = (
+        InsightSnapshot.objects.filter(account_id__in=account_ids)
+        .only("account_id", "payload")
+        .order_by("account_id", "-fetched_at")
+        .iterator(chunk_size=200)
+    )
     for snapshot in snapshots:
         account_id = snapshot.account_id
         if account_id not in unresolved:
@@ -181,6 +171,7 @@ def today_daily_heavy_status(reference_time=None) -> dict:
         InsightSnapshot.objects.filter(fetched_at__gte=start_utc, fetched_at__lt=end_utc)
         .only("id", "account_id", "platform", "fetched_at", "payload")
         .order_by("account_id", "-fetched_at")
+        .iterator(chunk_size=200)
     )
 
     for snapshot in snapshots:

@@ -1,12 +1,15 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.core.cache import cache
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from analytics.ai_service import AIInsightsError
+from analytics.models import InsightSnapshot
 from integrations.models import ConnectedAccount
 from planning.models import CalendarContentItem, ContentTag
 
@@ -190,3 +193,71 @@ class PlanningApiTests(TestCase):
         body = response.json()
         self.assertIn("plan", body)
         self.assertEqual(body["plan"]["calendar_items"][0]["post_type"], "reel")
+
+    def _post(self, name, body):
+        return self.client.post(reverse(name), data=json.dumps(body), content_type="application/json")
+
+    def test_rejects_garbage_ids(self):
+        base = {"title": "T", "start_at": "2026-03-20T10:30:00"}
+        self.assertEqual(self._post("create_calendar_item", {**base, "connected_account_id": "abc"}).status_code, 400)
+        self.assertEqual(self._post("create_calendar_item", {**base, "tag_ids": ["x"]}).status_code, 400)
+        self.assertEqual(
+            self._post("generate_ai_calendar_plan", {"niche": "n", "account_id": {"a": 1}}).status_code, 400
+        )
+        item = CalendarContentItem.objects.create(owner=self.user, title="t", start_at=timezone.now())
+        res = self._post_item_update(item, {"tag_ids": "1,2"})
+        self.assertEqual(res.status_code, 400)
+
+    def _post_item_update(self, item, body):
+        return self.client.post(
+            reverse("update_calendar_item", args=[item.id]), data=json.dumps(body), content_type="application/json"
+        )
+
+    def test_tag_and_title_validation(self):
+        self.assertEqual(self._post("create_planning_tag", {"name": "x" * 81}).status_code, 400)
+        self.assertEqual(self._post("create_planning_tag", {"name": "a", "color": "red"}).status_code, 400)
+        self.assertEqual(self._post("create_planning_tag", {"name": "a", "color": "#abc"}).status_code, 201)
+        self.assertEqual(self._post("create_planning_tag", {"name": "a", "color": "#AABBCC"}).status_code, 409)
+        self.assertEqual(
+            self._post("create_calendar_item", {"title": "x" * 141, "start_at": "2026-03-20T10:30:00"}).status_code, 400
+        )
+        item = CalendarContentItem.objects.create(owner=self.user, title="t", start_at=timezone.now())
+        self.assertEqual(self._post_item_update(item, {"title": "x" * 141}).status_code, 400)
+
+    def test_unicode_tag_name_gets_non_empty_slug(self):
+        self.assertTrue(ContentTag.objects.create(owner=self.user, name="आयुर्वेद").slug.startswith("आय"))
+        self.assertTrue(ContentTag.objects.create(owner=self.user, name="!!!").slug)
+
+    @override_settings(CELERY_TIMEZONE="Asia/Kolkata")
+    def test_month_window_uses_local_zone(self):
+        # 2026-03-31 20:00 UTC is 01:30 IST on April 1 -> belongs to April.
+        CalendarContentItem.objects.create(
+            owner=self.user, title="edge", start_at=datetime(2026, 3, 31, 20, 0, tzinfo=dt_timezone.utc)
+        )
+        march = self.client.get(reverse("planning_calendar_items") + "?month=2026-03").json()["items"]
+        april = self.client.get(reverse("planning_calendar_items") + "?month=2026-04").json()["items"]
+        self.assertEqual((len(march), len(april)), (0, 1))
+
+    @patch("planning.views.generate_content_calendar_plan")
+    def test_ai_plan_hides_provider_error_and_uses_snapshot_summary(self, mock_generate):
+        cache.clear()
+        account = ConnectedAccount.objects.create(
+            user=self.user, platform="facebook", page_id="fb-sum", page_name="Sum", access_token="t", is_active=True
+        )
+        InsightSnapshot.objects.create(
+            account=account,
+            platform="facebook",
+            payload={"insights": [{"name": "followers_count", "values": [{"value": 1234}]}], "published_posts": []},
+        )
+        mock_generate.side_effect = AIInsightsError("sk-secret provider detail")
+        res = self._post("generate_ai_calendar_plan", {"niche": "n", "account_id": str(account.id)})
+        self.assertEqual(res.status_code, 502)
+        self.assertNotIn("sk-secret", res.content.decode())
+        self.assertEqual(mock_generate.call_args.args[0]["account_context"]["summary"]["total_followers"], 1234)
+
+    @override_settings(AI_DAILY_LIMIT_PER_USER=0)
+    @patch("planning.views.generate_content_calendar_plan")
+    def test_ai_plan_daily_cap_returns_429(self, mock_generate):
+        cache.clear()
+        self.assertEqual(self._post("generate_ai_calendar_plan", {"niche": "n"}).status_code, 429)
+        mock_generate.assert_not_called()

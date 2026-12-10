@@ -110,7 +110,15 @@
             <button type="submit" class="logout-link logout-button">Logout</button>
           </form>
         </nav>
-        {% elif not request.user.is_authenticated %}
+        {% elif request.user.is_authenticated %}
+        <nav class="topnav">
+          <a href="{% url 'help' %}">Help</a>
+          <form action="{% url 'logout' %}" method="post" class="logout-form">
+            {% csrf_token %}
+            <button type="submit" class="logout-link logout-button">Logout</button>
+          </form>
+        </nav>
+        {% else %}
         <nav class="topnav topnav-public">
           <a class="{% if current == 'landing' %}is-active{% endif %}" href="{% url 'landing' %}">Home</a>
           <a class="{% if current == 'pricing' %}is-active{% endif %}" href="{% url 'pricing' %}">Pricing</a>
@@ -128,6 +136,10 @@
         <nav class="section-copy" aria-label="Breadcrumb">
           <a href="{% url 'landing' %}">Home</a>
           <span aria-hidden="true">/</span>
+          {% if request.resolver_match.url_name == 'blog_article' %}
+          <a href="{% url 'blog_index' %}">Blog</a>
+          <span aria-hidden="true">/</span>
+          {% endif %}
           <span aria-current="page">{{ seo_page.label }}</span>
         </nav>
         {% endif %}
