@@ -8,6 +8,7 @@ import logging
 from dataclasses import replace
 
 from django.templatetags.static import static
+from django.utils import timezone
 
 from .articles import ARTICLES, RELATED_GUIDES, Article
 
@@ -46,8 +47,34 @@ def _merge(slug: str, data: dict) -> Article | None:
     return None
 
 
-def all_articles(include_hidden: bool = False) -> dict[str, Article]:
-    """Built-in guides (in code order) then panel-created ones (oldest published first)."""
+def override_dates(prefix: str) -> dict[str, str]:
+    """{suffix: "YYYY-MM-DD" of the last panel edit} for every ContentOverride whose key starts with prefix."""
+    from control.models import ContentOverride
+
+    try:
+        rows = ContentOverride.objects.filter(key__startswith=prefix).values_list("key", "updated_at")
+        return {key[len(prefix):]: timezone.localdate(updated).isoformat() for key, updated in rows}
+    except Exception:  # noqa: BLE001 - same fail-open rule as overrides()
+        logger.warning("content override dates unavailable for %s", prefix)
+        return {}
+
+
+def all_articles(include_hidden: bool = False, request=None) -> dict[str, Article]:
+    """Built-in guides (in code order) then panel-created ones (oldest published first).
+
+    Pass the request to reuse one query per request (a blog page and its SEO metadata both need this).
+    """
+    memo = getattr(request, "_all_articles", None) if request is not None else None
+    if memo is None:
+        memo = {}
+        if request is not None:
+            request._all_articles = memo
+    if include_hidden not in memo:
+        memo[include_hidden] = _load_articles(include_hidden)
+    return memo[include_hidden]
+
+
+def _load_articles(include_hidden: bool) -> dict[str, Article]:
     data = overrides("blog:")
     merged = {}
     for slug in list(ARTICLES) + sorted(set(data) - set(ARTICLES), key=lambda s: (str(data[s].get("published", "")), s)):

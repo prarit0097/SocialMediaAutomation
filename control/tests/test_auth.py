@@ -172,3 +172,21 @@ class StepUpTests(ControlTestCase):
         self.sign_in()
         request.session = self.client.session
         self.assertEqual(sensitive(request).content, b"done")
+
+
+class StepUpReplayTests(ControlTestCase):
+    def test_interrupted_post_is_offered_again_after_the_code(self):
+        device = self.make_device()
+        self.sign_in(stepup_age=10_000)
+        session = self.client.session
+        session["control_stepup_next"] = panel_url("users/1/action/")
+        from core.fields import encrypt_text
+
+        session["control_stepup_replay"] = encrypt_text(json.dumps([["action", "extend"], ["days", "30"]]))
+        session.save()
+        code = totp._code_at(device.secret, totp.current_step())
+        resp = self.client.post(panel_url("confirm/"), {"code": code})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'action="{panel_url("users/1/action/")}"')
+        self.assertContains(resp, 'name="days" value="30"')
+        self.assertNotIn("control_stepup_replay", self.client.session)

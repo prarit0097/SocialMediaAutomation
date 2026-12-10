@@ -81,6 +81,22 @@ class ConnectedAccountTests(OpsTestBase):
         self.assertEqual(delay.call_args.args[0], self.user.pk)
         self.assertTrue(AuditLog.objects.filter(action="ops.account_resync", success=True).exists())
 
+    def test_resync_sets_pending_before_enqueue_and_cache_error_still_queues(self):
+        from django.core.cache import cache
+        from integrations.sync_state import resync_cache_key
+
+        token = MetaUserToken.objects.create(user=self.user, access_token="usertok")
+        key = resync_cache_key(self.user.pk, token.generation)
+        self.sign_in()
+        seen = []
+        with mock.patch("integrations.tasks.resync_page_tokens_task.delay", side_effect=lambda *a: seen.append(cache.get(key))):
+            self.client.post(reverse("control:connected_resync", args=[self.account.pk]))
+        self.assertEqual(seen, [{"status": "pending"}])
+        with mock.patch("control.views_ops.cache.set", side_effect=ConnectionError("cache down")),                 mock.patch("integrations.tasks.resync_page_tokens_task.delay") as delay:
+            self.client.post(reverse("control:connected_resync", args=[self.account.pk]))
+        delay.assert_called_once()
+        self.assertFalse(AuditLog.objects.filter(action="ops.account_resync", success=False).exists())
+
     def test_resync_without_user_token(self):
         self.sign_in()
         with mock.patch("integrations.tasks.resync_page_tokens_task.delay") as delay:
@@ -184,10 +200,38 @@ class SystemTests(OpsTestBase):
     def test_system_page_with_redis_and_celery_down(self):
         self.sign_in()
         with mock.patch("redis.Redis.from_url", side_effect=ConnectionError("refused")), \
-                mock.patch("mcp_servers.redis_celery_server.build_celery_overview", side_effect=OSError("broker down")):
+                mock.patch("social_automation.celery.app.control.inspect", side_effect=OSError("broker down")):
             response = self.client.get(reverse("control:system"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Redis unavailable")
         self.assertContains(response, "Celery unavailable")
         self.assertContains(response, "process-due-posts-every-minute")
         self.assertTrue(response.context["pipeline"]["ok"])
+
+    def test_probes_use_timeouts_and_single_ping(self):
+        redis_client = mock.MagicMock()
+        redis_client.ping.return_value = True
+        redis_client.dbsize.return_value = 3
+        redis_client.scan_iter.side_effect = lambda match, count: iter(["celery"] if match == "celery*" else [])
+        redis_client.type.return_value = "list"
+        redis_client.llen.return_value = 2
+        with mock.patch("redis.Redis.from_url", return_value=redis_client) as from_url:
+            from control.views_ops import _redis_status
+
+            data = _redis_status()
+        self.assertEqual(from_url.call_args.kwargs["socket_timeout"], 2)
+        self.assertEqual(from_url.call_args.kwargs["socket_connect_timeout"], 2)
+        self.assertEqual(data["keys"], [{"key": "celery", "type": "list", "size": 2}])
+
+        inspector = mock.MagicMock()
+        inspector.ping.return_value = {"w1": {"ok": "pong"}}
+        inspector.active.return_value = {"w1": [{}, {}]}
+        inspector.reserved.return_value = {}
+        inspector.scheduled.return_value = None
+        with mock.patch("social_automation.celery.app.control.inspect", return_value=inspector) as inspect:
+            from control.views_ops import _celery_status
+
+            data = _celery_status()
+        self.assertEqual(inspect.call_args_list[0].kwargs, {"timeout": 1})
+        self.assertEqual(inspect.call_args_list[1].kwargs["limit"], 1)
+        self.assertEqual((data["worker_count"], data["active_task_counts"]), (1, {"w1": 2}))

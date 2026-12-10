@@ -1,3 +1,5 @@
+from unittest import mock
+
 from django.core.cache import cache
 from django.template import Context, Template
 from django.test import RequestFactory
@@ -41,6 +43,25 @@ class SiteTextTagTests(ControlTestCase):
         self.assertTrue(out.startswith("zerod1d2"))
         with self.assertNumQueries(0):  # cached until the next edit
             self.render(many)
+
+
+    def test_attribute_value_has_no_br(self):
+        set_text("x.alt", "line one\r\nline two")
+        self.assertEqual(self.render('<img alt="{% sitetext_value "x.alt" "d" %}">'), '<img alt="line one line two">')
+
+    def test_stale_snapshot_cannot_outlive_invalidate(self):
+        set_text("x.a", "old")
+        self.assertEqual(sitetext.load_overrides()["x.a"], "old")
+        stale_key = sitetext._data_key()
+        ContentOverride.objects.filter(key="text:x.a").update(data={"value": "new"})
+        sitetext.invalidate()
+        cache.set(stale_key, {"x.a": "old"})  # a slow reader re-caching what it read before the edit
+        self.assertEqual(sitetext.load_overrides()["x.a"], "new")
+
+    def test_cache_error_still_reads_database(self):
+        set_text("x.a", "from db")
+        with mock.patch.object(sitetext.cache, "get", side_effect=ConnectionError("down")):
+            self.assertEqual(sitetext.load_overrides(), {"x.a": "from db"})
 
 
 class PublicPageTextTests(ControlTestCase):

@@ -122,7 +122,6 @@ REGISTRY = (
     # ---- Site
     S("PUBLIC_BASE_URL", "Site", "url", "Public base URL"),
     S("SEO_CANONICAL_ORIGIN", "Site", "url", "SEO canonical origin", blank=False),
-    S("TRUSTED_PROXY_HOPS", "Site", "int", "Trusted proxy hops", "Reverse proxies in front of the app.", max=10),
     # ---- Security (session lifetime is read per request; the HTTP headers need a restart)
     S("SESSION_COOKIE_AGE", "Security", "int", "User session lifetime (seconds)", min=300, max=31536000),
     S("SESSION_EXPIRE_AT_BROWSER_CLOSE", "Security", "bool", "Expire session at browser close"),
@@ -155,7 +154,7 @@ ENV_ONLY = (
     "SECURE_SSL_REDIRECT", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE", "SESSION_COOKIE_HTTPONLY",
     "SESSION_COOKIE_SAMESITE", "CSRF_COOKIE_SAMESITE", "SESSION_SAVE_EVERY_REQUEST",
     "SECURE_HSTS_INCLUDE_SUBDOMAINS", "SECURE_HSTS_PRELOAD", "SECURE_CROSS_ORIGIN_RESOURCE_POLICY",
-    "TRUST_REVERSE_PROXY",
+    "TRUST_REVERSE_PROXY", "TRUSTED_PROXY_HOPS",
 )
 
 _RATE = re.compile(r"^\d{1,6}/[smhd]$")

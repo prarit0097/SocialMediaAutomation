@@ -90,11 +90,14 @@
       {% if u.is_active %}<input type="hidden" name="action" value="deactivate"><button class="ctl-btn ctl-btn-danger" type="submit"{% if is_owner %} disabled{% endif %}>Disable login</button>
       {% else %}<input type="hidden" name="action" value="reactivate"><button class="ctl-btn ctl-btn-primary" type="submit">Enable login</button>{% endif %}
     </form>
+    {% if not is_owner and not u.is_staff and not u.is_superuser %}
     <form method="post" action="{% url 'control:users_action' u.pk %}">{% csrf_token %}
       <input type="hidden" name="action" value="signout"><button class="ctl-btn" type="submit">Sign out everywhere</button>
     </form>
+    {% endif %}
   </div>
-  <p class="ctl-muted">Sign out everywhere also clears any password on the account; customers sign in with Google.</p>
+  <p class="ctl-muted">Sign out everywhere ends every open session; the account's sign-in details are not changed.
+    Accounts with paid orders or posts still being delivered cannot be deleted; disable login instead.</p>
   {% if not is_owner and not u.is_staff and not u.is_superuser %}
   <form method="post" action="{% url 'control:users_action' u.pk %}" class="ctl-toolbar">
     {% csrf_token %}<input type="hidden" name="action" value="delete">

@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -7,7 +7,7 @@ from django.shortcuts import render
 from django.templatetags.static import static
 from django.urls import reverse
 
-from .site_content import all_articles, image_url
+from .site_content import all_articles, image_url, override_dates
 
 
 @dataclass(frozen=True)
@@ -76,12 +76,19 @@ def _absolute(origin, url):
 def public_metadata(request):
     match = request.resolver_match
     route = match.view_name if match else None
-    article = all_articles().get(match.kwargs["slug"]) if route == "blog_article" else None
+    article = all_articles(request=request).get(match.kwargs["slug"]) if route == "blog_article" else None
     page = PUBLIC_PAGES.get(route)
     if article:
         page = PublicPage(article.title, f"{article.title} | Postzyo", article.description, article.published)
     if page is None:
         return {}
+    if not article:
+        # Same owner override the meta tag uses (sitetext's seo_meta), so JSON-LD matches it.
+        from control.templatetags.sitetext import _overrides
+
+        description = _overrides({"request": request}).get(f"seo.{route}.description")
+        if description is not None:
+            page = replace(page, description=description)
 
     origin = settings.SEO_CANONICAL_ORIGIN
     home_url = _canonical_url("landing")
@@ -157,6 +164,7 @@ def robots_txt(request):
 
 
 def sitemap_xml(request):
-    pages = [(_canonical_url(route), page.last_modified) for route, page in PUBLIC_PAGES.items()]
-    pages += [(_canonical_url("blog_article", slug=slug), article.published) for slug, article in all_articles().items()]
+    edited = override_dates("legal:")  # ISO dates compare correctly as strings
+    pages = [(_canonical_url(route), max(page.last_modified, edited.get(route, ""))) for route, page in PUBLIC_PAGES.items()]
+    pages += [(_canonical_url("blog_article", slug=slug), article.published) for slug, article in all_articles(request=request).items()]
     return render(request, "sitemap.xml", {"pages": pages}, content_type="application/xml")

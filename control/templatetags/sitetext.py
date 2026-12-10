@@ -8,11 +8,14 @@
 An override is ContentOverride(key="text:<key>").data["value"]. It is plain text: always HTML-escaped,
 line breaks become <br>, and {name} / {plans.monthly.price_label} placeholders that the default text uses are filled
 from the template context (escaped too). No HTML is ever allowed, so an override cannot inject markup or script.
-All overrides are loaded with one query, cached until a panel edit calls invalidate().
+All overrides are loaded with one query and cached for CACHE_SECONDS under a versioned key; a panel edit calls
+invalidate(), which bumps the version so no request can re-pin a snapshot read before the edit.
+Attribute values (sitetext_value) get spaces instead of <br>.
 """
 
 import logging
 import re
+import secrets
 
 from django import template
 from django.core.cache import cache
@@ -23,30 +26,52 @@ from django.utils.safestring import mark_safe
 register = template.Library()
 logger = logging.getLogger("control")
 
-CACHE_KEY = "sitetext:overrides:v1"
+VERSION_KEY = "sitetext:overrides:version"
+CACHE_SECONDS = 300
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][\w.]*)\}")
 
 
-def load_overrides() -> dict:
-    try:
-        data = cache.get(CACHE_KEY)
-        if data is None:
-            from control.models import ContentOverride
+def _data_key() -> str:
+    version = cache.get(VERSION_KEY)
+    if version is None:
+        cache.add(VERSION_KEY, secrets.token_hex(8), None)
+        version = cache.get(VERSION_KEY)
+    return f"sitetext:overrides:{version}"
 
-            data = {
-                row.key[5:]: str((row.data or {}).get("value", ""))
-                for row in ContentOverride.objects.filter(key__startswith="text:")
-                if (row.data or {}).get("value", "") != ""
-            }
-            cache.set(CACHE_KEY, data, None)
+
+def load_overrides() -> dict:
+    key = data = None
+    try:
+        key = _data_key()
+        data = cache.get(key)
+    except Exception:  # noqa: BLE001 - cache down: fall through to the database
+        logger.warning("sitetext cache unavailable; reading overrides from the database", exc_info=True)
+    if data is not None:
         return data
+    try:
+        from control.models import ContentOverride
+
+        data = {
+            row.key[5:]: str((row.data or {}).get("value", ""))
+            for row in ContentOverride.objects.filter(key__startswith="text:")
+            if (row.data or {}).get("value", "") != ""
+        }
     except Exception:  # noqa: BLE001 - fail open: the public pages show their default text
         logger.warning("sitetext overrides unavailable; using default text", exc_info=True)
         return {}
+    if key is not None:
+        try:
+            cache.set(key, data, CACHE_SECONDS)
+        except Exception:  # noqa: BLE001
+            pass
+    return data
 
 
 def invalidate() -> None:
-    cache.delete(CACHE_KEY)
+    try:
+        cache.set(VERSION_KEY, secrets.token_hex(8), None)
+    except Exception:  # noqa: BLE001 - the old snapshot still expires within CACHE_SECONDS
+        logger.warning("sitetext cache version bump failed", exc_info=True)
 
 
 def _overrides(context) -> dict:
@@ -60,7 +85,7 @@ def _overrides(context) -> dict:
     return memo
 
 
-def render_override(value: str, context, allowed=frozenset()) -> str:
+def render_override(value: str, context, allowed=frozenset(), attribute=False) -> str:
     # Only variables the default text itself uses may be filled in (no reaching into request.user etc.).
     def fill(match):
         if match.group(1) not in allowed:
@@ -71,7 +96,7 @@ def render_override(value: str, context, allowed=frozenset()) -> str:
             return match.group(0)
 
     html = PLACEHOLDER.sub(fill, escape(value))
-    return mark_safe(html.replace("\r\n", "\n").replace("\n", "<br>"))
+    return mark_safe(html.replace("\r\n", "\n").replace("\n", " " if attribute else "<br>"))
 
 
 @register.tag(name="sitetext")
@@ -107,7 +132,7 @@ def sitetext_value(context, key, default=""):
     value = _overrides(context).get(key)
     if value is None:
         return default  # simple_tag escapes it
-    return render_override(value, context)
+    return render_override(value, context, attribute=True)
 
 
 @register.simple_tag(takes_context=True)

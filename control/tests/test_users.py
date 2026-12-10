@@ -2,7 +2,9 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from django.contrib.auth import get_user, get_user_model
-from django.test import Client
+from django.conf import settings
+from django.core.cache import cache
+from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -10,6 +12,7 @@ from accounts.models import HomepageLead, UserProfile
 from control.models import AccessGrant, AuditLog
 from dashboard.models import SubscriptionOrder
 from integrations.models import ConnectedAccount
+from publishing.models import ScheduledPost
 
 from .helpers import OWNER, ControlTestCase
 
@@ -140,6 +143,30 @@ class UserActionTests(ControlTestCase):
         self.client.post(self.url, {"action": "signout"})
         self.assertFalse(session_user(customer).is_authenticated)
         self.assertTrue(AuditLog.objects.filter(action="users.signout_all").exists())
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("pw-test-123"))  # credentials untouched
+        self.assertTrue(Client().login(username="carol@example.com", password="pw-test-123"))
+
+    def test_signout_refuses_owner_and_staff(self):
+        staff = make_user("staff@example.com", is_staff=True)
+        owner_user = make_user(OWNER)
+        self.sign_in()
+        for u in (staff, owner_user):
+            self.client.post(reverse("control:users_action", args=[u.pk]), {"action": "signout"})
+            self.assertIsNone(cache.get(f"user_signout_at:{u.pk}"))
+        self.assertFalse(AuditLog.objects.filter(action="users.signout_all").exists())
+
+    def test_delete_refused_with_paid_orders_or_in_flight_posts(self):
+        self.sign_in()
+        order = SubscriptionOrder.objects.create(user=self.user, order_id="order_x", plan_key="pro", billing_cycle="monthly", amount_paise=100, status="verified")
+        self.client.post(self.url, {"action": "delete", "confirm_email": "carol@example.com"})
+        self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
+        self.assertTrue(AuditLog.objects.filter(action="users.delete", success=False).exists())
+        order.delete()
+        account = ConnectedAccount.objects.create(platform="facebook", page_id="9", user=self.user, page_name="P", access_token="t")
+        ScheduledPost.objects.create(account=account, platform="facebook", message="hi", scheduled_for=timezone.now(), status="processing")
+        self.client.post(self.url, {"action": "delete", "confirm_email": "carol@example.com"})
+        self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
 
     def test_never_makes_staff(self):
         self.sign_in()
@@ -154,7 +181,8 @@ class UserActionTests(ControlTestCase):
         r = self.client.post(self.url, {"action": "delete", "confirm_email": "Carol@example.com"})
         self.assertRedirects(r, reverse("control:users"), fetch_redirect_response=False)
         self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
-        self.assertTrue(AuditLog.objects.filter(action="users.delete", success=True).exists())
+        log = AuditLog.objects.get(action="users.delete", success=True)
+        self.assertIn("orders_deleted", str(log.details))
 
     def test_delete_refuses_owner(self):
         owner_user = make_user(OWNER)
@@ -225,3 +253,25 @@ class LeadsTests(ControlTestCase):
         r = self.client.post(reverse("control:leads_delete", args=[self.lead.pk]))
         self.assertRedirects(r, reverse("control:stepup"), fetch_redirect_response=False)
         self.assertTrue(HomepageLead.objects.exists())
+
+
+@override_settings(
+    SESSION_ENGINE="django.contrib.sessions.backends.cache",
+    MIDDLEWARE=[*settings.MIDDLEWARE, "control.user_sessions.ForceLogoutMiddleware"],
+)
+class ForceLogoutMiddlewareTests(ControlTestCase):
+    """Cache sessions (production) cannot be enumerated: the middleware ends them on their next request."""
+
+    def test_cache_sessions_end_and_new_login_works(self):
+        from control.user_sessions import sign_out_everywhere
+
+        user = make_user("frank@example.com")
+        customer = logged_in_as(user)
+        customer.get("/")
+        self.assertTrue(session_user(customer).is_authenticated)
+        sign_out_everywhere(user)
+        customer.get("/")
+        self.assertFalse(session_user(customer).is_authenticated)
+        fresh = logged_in_as(user)
+        fresh.get("/")
+        self.assertTrue(session_user(fresh).is_authenticated)

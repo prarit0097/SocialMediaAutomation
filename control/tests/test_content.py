@@ -1,3 +1,5 @@
+from django.utils import timezone
+
 from control.models import AuditLog, ContentOverride
 
 from .helpers import ControlTestCase, panel_url
@@ -142,3 +144,30 @@ class BlogTests(ControlTestCase):
         self.assertContains(self.client.get(panel_url("blog/")), BUILTIN)
         self.assertContains(self.client.get(panel_url("blog/new/")), "New guide")
         self.assertContains(self.client.get(panel_url(f"blog/{BUILTIN}/edit/")), "## Connect the Page")
+
+
+class PublicContentQueryAndSeoTests(ControlTestCase):
+    def test_blog_article_reads_overrides_once(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertEqual(self.client.get(f"/blog/{BUILTIN}/").status_code, 200)
+        blog_reads = [q for q in ctx.captured_queries if "contentoverride" in q["sql"] and "blog:" in q["sql"]]
+        self.assertEqual(len(blog_reads), 1)
+
+    def test_sitemap_lastmod_uses_newer_legal_edit(self):
+        ContentOverride.objects.create(key="legal:terms", data={"title": "T"})
+        body = self.client.get("/sitemap.xml").content.decode()
+        today = timezone.localdate().isoformat()
+        self.assertRegex(body, rf"/terms/</loc>\s*<lastmod>{today}</lastmod>")
+        self.assertRegex(body, r"/privacy-policy/</loc>\s*<lastmod>2026-03-19</lastmod>")
+
+    def test_json_ld_description_follows_seo_override(self):
+        from control.templatetags import sitetext
+
+        ContentOverride.objects.create(key="text:seo.landing.description", data={"value": "Owner description"})
+        sitetext.invalidate()
+        page = self.client.get("/").content.decode()
+        self.assertIn('"description": "Owner description"', page)
+        self.assertIn('content="Owner description"', page)

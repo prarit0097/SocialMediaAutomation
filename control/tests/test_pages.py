@@ -76,7 +76,8 @@ class SiteControlTests(ControlTestCase):
 
     def test_fails_open_when_cache_breaks(self):
         set_cfg(maintenance={"on": True})
-        with patch("control.site.cache.get", side_effect=RuntimeError("down")):
+        broken = Mock(get=Mock(side_effect=RuntimeError("down")))
+        with patch("control.site.cache", broken):
             self.assertEqual(self.client.get("/pricing/").status_code, 200)
 
     def test_banner_shows_on_public_and_app_within_window(self):

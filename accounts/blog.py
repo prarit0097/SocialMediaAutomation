@@ -5,11 +5,11 @@ from .site_content import all_articles, image_url, related_guides
 
 
 def blog_index(request):
-    return render(request, "accounts/blog_index.html", {"articles": all_articles().items()})
+    return render(request, "accounts/blog_index.html", {"articles": all_articles(request=request).items()})
 
 
 def blog_article(request, slug):
-    articles = all_articles()
+    articles = all_articles(request=request)
     article = articles.get(slug)
     if article is None:
         raise Http404("Guide not found")

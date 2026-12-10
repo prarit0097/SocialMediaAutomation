@@ -1,0 +1,12 @@
+{% extends "control/auth_base.html" %}
+{% block title %}Confirmed{% endblock %}
+{% block auth %}
+  <div class="ctl-auth-icon" aria-hidden="true"><svg class="ctl-icon"><use href="#i-shield"/></svg></div>
+  <h1>Confirmed</h1>
+  <p class="ctl-muted">Your change is ready. Submit it to finish.</p>
+  <form method="post" action="{{ action }}">{% csrf_token %}
+    {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <button class="ctl-btn ctl-btn-primary ctl-btn-block" type="submit" autofocus>Submit change</button>
+  </form>
+  <a class="ctl-btn ctl-btn-ghost ctl-btn-block" href="{% url 'control:home' %}">Cancel</a>
+{% endblock %}

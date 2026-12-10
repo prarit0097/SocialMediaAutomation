@@ -7,7 +7,7 @@
   {% if error %}<div class="ctl-alert ctl-alert-error" role="alert">{{ error }}</div>{% endif %}
   <form method="post">{% csrf_token %}
     <label class="ctl-label" for="code">6-digit code</label>
-    <input class="ctl-input ctl-code" id="code" name="code" placeholder="······" inputmode="numeric" autocomplete="one-time-code" autofocus required maxlength="20">
+    <input class="ctl-input ctl-code" id="code" name="code" placeholder="······" autocomplete="one-time-code" autofocus required maxlength="20">
     <button class="ctl-btn ctl-btn-primary ctl-btn-block" type="submit">Verify</button>
   </form>
 {% endblock %}

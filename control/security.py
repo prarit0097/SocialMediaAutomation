@@ -14,6 +14,7 @@ Layers, outermost first:
 """
 
 import hashlib
+import json
 import logging
 import time
 from functools import wraps
@@ -25,6 +26,7 @@ from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse
 
+from core.fields import encrypt_text
 from core.throttle import _atomic_hit, client_ip
 
 from .models import AuditLog
@@ -210,6 +212,7 @@ def end_session(request) -> None:
     request.session.pop(PENDING_KEY, None)
     request.session.pop("control_reenroll", None)
     request.session.pop("control_stepup_next", None)
+    request.session.pop("control_stepup_replay", None)
 
 
 def signout_everywhere(request, email: str, *, keep_current: bool = True) -> None:
@@ -301,6 +304,10 @@ def control_required(view):
         if not ip_allowed(request):
             raise Http404()
         data = _valid_panel(request)
+        user = getattr(request, "user", None)
+        if data and user is not None and user.is_authenticated and not is_owner_email(user.email):
+            # Someone else signed into the app in this browser: the owner's panel session ends.
+            data = None
         if not data:
             if request.session.get(SESSION_KEY):
                 audit(request, "session.expired", success=False, email=str(request.session[SESSION_KEY].get("email", "")))
@@ -321,6 +328,20 @@ def stepup_required(view):
     def wrapper(request, *args, **kwargs):
         if request.method == "POST" and not has_fresh_stepup(request):
             request.session["control_stepup_next"] = request.get_full_path()
+            # Keep what the owner typed so the change can be submitted again after the code
+            # (encrypted: it may hold an API key). Uploaded files are not kept.
+            # Never for settings (API keys must not be echoed into a page) or sign-in codes.
+            sensitive = "/settings/" in request.path or "/security/" in request.path
+            fields = [
+                (k, v)
+                for k, values in request.POST.lists()
+                if k not in {"csrfmiddlewaretoken", "code", "current_code"}
+                for v in values
+            ]
+            if sensitive:
+                request.session.pop("control_stepup_replay", None)
+                return redirect(reverse("control:stepup"))
+            request.session["control_stepup_replay"] = encrypt_text(json.dumps(fields))
             return redirect(reverse("control:stepup"))
         return view(request, *args, **kwargs)
 

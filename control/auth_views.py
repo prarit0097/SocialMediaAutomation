@@ -17,6 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.fields import decrypt_text
 from core.throttle import is_ip_rate_limited
 
 from . import security, totp
@@ -36,10 +37,14 @@ def _google_cfg():
     }
 
 
-def _denied(request, reason: str, email: str = ""):
-    security.note_failure(request, email)
-    security.audit(request, "login.denied", success=False, email=email, reason=reason)
-    security.end_session(request)
+def _denied(request, reason: str, email: str = "", *, count: bool = True):
+    # count=False for denials a third party can provoke in the owner's browser or on a shared
+    # IP (forged callback state, a non-owner Google account): those must not end the owner's
+    # session or lock the owner's IP. They are still audited.
+    if count:
+        security.note_failure(request, email)
+        security.end_session(request)
+    security.audit(request, "login.denied", success=False, email=email if count else "", reason=reason)
     return render(request, "control/denied.html", status=403)
 
 
@@ -126,7 +131,7 @@ def google_callback(request):
     cache.delete(f"google_oauth_state:{state}")
     session_state = str(request.session.pop("google_oauth_state", "") or "")
     if not code or not cached or not hmac.compare_digest(session_state, state):
-        return _denied(request, "bad_state")
+        return _denied(request, "bad_state", count=False)
     if security.is_locked(request):
         return _denied(request, "locked")
 
@@ -161,7 +166,7 @@ def google_callback(request):
     if claims.get("email_verified") is not True and str(claims.get("email_verified")).lower() != "true":
         return _denied(request, "unverified_email", email)
     if not security.is_owner_email(email):
-        return _denied(request, "not_owner", email)
+        return _denied(request, "not_owner", email, count=False)
     if not _num(claims.get("auth_time")) or now - _num(claims.get("auth_time")) > max_age + 60:
         return _denied(request, "stale_google_login", email)
     if security.is_locked(request, email):
@@ -299,6 +304,14 @@ def stepup_view(request):
                 nxt = str(request.session.pop("control_stepup_next", "") or "")
                 prefix = reverse("control:home")
                 safe = nxt.startswith(prefix) and "//" not in nxt and "\\" not in nxt
+                replay = request.session.pop("control_stepup_replay", "")
+                if safe and replay:
+                    try:
+                        fields = json.loads(decrypt_text(replay))
+                    except Exception:  # noqa: BLE001
+                        fields = []
+                    # The interrupted request was a POST (often to a POST-only URL): one click re-sends it.
+                    return render(request, "control/stepup_resume.html", {"action": nxt, "fields": fields})
                 return redirect(nxt if safe else prefix)
             security.audit(request, "stepup.failed", success=False)
             error = "That code did not work."

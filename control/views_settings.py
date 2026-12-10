@@ -16,13 +16,13 @@ from .settings_registry import BOOTSTRAP, BY_KEY, ENV_ONLY, GROUPS, REGISTRY, se
 
 
 def mask(value) -> str:
-    """Write-only display of a secret: never more than its first and last 4 characters."""
+    """Write-only display of a secret: at most its last 4 characters."""
     text = str(value or "")
     if not text:
         return "not set"
     if len(text) < 12:
         return "********"
-    return f"{text[:4]}****{text[-4:]}"
+    return f"********{text[-4:]}"
 
 
 def display(entry, value) -> str:

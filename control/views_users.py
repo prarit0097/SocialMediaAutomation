@@ -9,8 +9,8 @@ from datetime import date, timedelta
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
-from django.db.models.functions import Lower
+from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce, Lower
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path
@@ -18,17 +18,27 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import HomepageLead, UserProfile
+from core.constants import POST_STATUS_PROCESSING
 from dashboard.models import SubscriptionOrder
-from publishing.models import ScheduledPost
+from integrations.models import ConnectedAccount
+from publishing.models import OUTCOME_UNKNOWN, WAITING_STATES, ScheduledPost
 
 from . import security
 from .models import AccessGrant
 from .security import control_required, stepup_required
+from .user_sessions import sign_out_everywhere
 
 User = get_user_model()
 PER_PAGE = 50
 PLANS = (UserProfile.SUBSCRIPTION_PLAN_TRIAL, UserProfile.SUBSCRIPTION_PLAN_MONTHLY, UserProfile.SUBSCRIPTION_PLAN_YEARLY)
 RAZORPAY_DASHBOARD = "https://dashboard.razorpay.com/app"
+IN_FLIGHT_POST_STATES = [*WAITING_STATES, POST_STATUS_PROCESSING, OUTCOME_UNKNOWN]
+
+
+def _count_of(model, fk: str):
+    # Correlated subquery instead of two joined Count(distinct) annotations (row explosion on big tables).
+    sub = model.objects.filter(**{fk: OuterRef("pk")}).order_by().values(fk).annotate(n=Count("pk")).values("n")
+    return Coalesce(Subquery(sub, output_field=IntegerField()), Value(0))
 
 
 # ---- helpers -----------------------------------------------------------------
@@ -88,8 +98,8 @@ def _users_queryset(request):
     qs = (
         User.objects.select_related("profile")
         .annotate(
-            accounts_count=Count("connected_accounts", distinct=True),
-            posts_count=Count("scheduledpost", distinct=True),
+            accounts_count=_count_of(ConnectedAccount, "user"),
+            posts_count=_count_of(ScheduledPost, "owner"),
         )
         .order_by("-date_joined", "-id")
     )
@@ -210,10 +220,10 @@ def user_action_view(request, pk):
         security.audit(request, f"users.{action}", target)
         messages.success(request, "Login disabled." if action == "deactivate" else "Login enabled again.")
     elif action == "signout":
-        # Rotates the session auth hash, which ends every session on every engine (db or cache).
-        # Customers sign in with Google, so no usable password is lost.
-        user.set_unusable_password()
-        user.save(update_fields=["password"])
+        if owner or user.is_staff or user.is_superuser:
+            messages.error(request, "Owner and staff accounts cannot be signed out here.")
+            return back
+        sign_out_everywhere(user)  # credentials untouched; see control/user_sessions.py
         security.audit(request, "users.signout_all", target)
         messages.success(request, "Signed out of every session.")
     elif action == "delete":
@@ -225,8 +235,19 @@ def user_action_view(request, pk):
         if not user.email or typed != user.email.lower():
             messages.error(request, "Type the user's email exactly to confirm deletion.")
             return back
-        security.audit(request, "users.delete", target)
+        paid_orders = SubscriptionOrder.objects.filter(user=user, status=SubscriptionOrder.STATUS_VERIFIED).count()
+        in_flight = ScheduledPost.objects.filter(owner=user, status__in=IN_FLIGHT_POST_STATES).count()
+        if paid_orders or in_flight:
+            security.audit(request, "users.delete", target, success=False, reason="has_history",
+                           paid_orders=paid_orders, in_flight_posts=in_flight)
+            messages.error(request, (
+                f"Not deleted: this user has {paid_orders} paid order(s) and {in_flight} post(s) still being delivered. "
+                "Deleting would erase payment history and in-flight posts. Deactivate the account instead."
+            ))
+            return back
+        order_count = SubscriptionOrder.objects.filter(user=user).count()
         user.delete()
+        security.audit(request, "users.delete", target, orders_deleted=order_count)
         messages.success(request, f"Deleted {target.split(':', 2)[2]} and all their data.")
         return redirect("control:users")
     else:

@@ -85,9 +85,13 @@ def connected_resync(request, pk):
     # Same enqueue the reconnect flow uses (integrations.views.meta_callback).
     from integrations.tasks import resync_page_tokens_task
 
+    # "pending" first: a fast worker may finish before .delay() returns and must not be overwritten.
+    try:
+        cache.set(resync_cache_key(account.user_id, credential.generation), {"status": "pending"}, timeout=SYNC_STATUS_TTL)
+    except Exception:  # noqa: BLE001 - only the status badge is lost; the resync itself can still be queued
+        logger.warning("control: resync status cache write failed user_id=%s", account.user_id)
     try:
         resync_page_tokens_task.delay(account.user_id, str(credential.generation))
-        cache.set(resync_cache_key(account.user_id, credential.generation), {"status": "pending"}, timeout=SYNC_STATUS_TTL)
     except Exception:  # noqa: BLE001 - broker down
         logger.exception("control: token resync enqueue failed user_id=%s", account.user_id)
         audit(request, "ops.account_resync", account.pk, success=False, user_id=account.user_id, reason="enqueue_failed")
@@ -242,16 +246,42 @@ def _probe(fn):
         pool.shutdown(wait=False)
 
 
-def _redis_status():
-    from mcp_servers.redis_celery_server import build_redis_queue_status
+def _redis_status(max_keys=20):
+    # Own client (the MCP builder's has no socket timeouts, so a dead Redis would hang the probe thread).
+    from itertools import islice
 
-    return build_redis_queue_status(max_keys=20)
+    from redis import Redis
+
+    from mcp_servers.redis_celery_server import _redact_redis_url
+
+    client = Redis.from_url(settings.REDIS_URL, decode_responses=True, socket_connect_timeout=2, socket_timeout=2)
+    ping = bool(client.ping())
+    sizes = {"list": client.llen, "zset": client.zcard, "set": client.scard, "hash": client.hlen,
+             "stream": client.xlen, "string": client.strlen}
+    keys = []
+    for pattern in ("celery*", "unacked*", "*insight*", "*publish*"):
+        keys.extend(k for k in islice(client.scan_iter(match=pattern, count=200), max_keys) if k not in keys)
+    rows = []
+    for key in sorted(keys[:max_keys]):
+        kind = client.type(key)
+        rows.append({"key": key, "type": kind, "size": sizes[kind](key) if kind in sizes else None})
+    return {"redis_url": _redact_redis_url(settings.REDIS_URL), "ping": ping, "dbsize": client.dbsize(), "keys": rows}
 
 
 def _celery_status():
-    from mcp_servers.redis_celery_server import build_celery_overview
+    # One 1s broadcast ping finds the workers; the follow-up calls stop waiting as soon as all of them reply
+    # (limit=), so a healthy Celery answers well inside PROBE_TIMEOUT_SECONDS.
+    from social_automation.celery import app as celery_app
 
-    return build_celery_overview(timeout_seconds=2)
+    ping = celery_app.control.inspect(timeout=1).ping() or {}
+    data = {"worker_count": len(ping), "reachable_workers": sorted(ping),
+            "active_task_counts": {}, "reserved_task_counts": {}, "scheduled_task_counts": {}}
+    if ping:
+        inspector = celery_app.control.inspect(timeout=0.8, destination=list(ping), limit=len(ping))
+        for key, call in (("active_task_counts", inspector.active), ("reserved_task_counts", inspector.reserved),
+                          ("scheduled_task_counts", inspector.scheduled)):
+            data[key] = {worker: len(tasks or []) for worker, tasks in (call() or {}).items()}
+    return data
 
 
 def _pipeline_status():
