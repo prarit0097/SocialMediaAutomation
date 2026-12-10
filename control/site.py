@@ -20,8 +20,8 @@ CONFIG_KEY = "site:config"
 CACHE_KEY = "control:site:config"
 CACHE_SECONDS = 60  # safety net for per-process caches; saves write the cache directly
 
-# url name (namespace:name) -> (label, kind). The Google callback and the panel are deliberately absent:
-# they can never be switched off (panel sign-in depends on the callback).
+# url name (namespace:name) -> (label, kind). Sign-in (login, Google start/callback), the subscription page
+# and the panel are deliberately absent: switching them off would lock users or the owner out.
 PAGES = {
     "landing": ("Home page", "public"),
     "pricing": ("Pricing", "public"),
@@ -32,8 +32,6 @@ PAGES = {
     "terms": ("Terms", "public"),
     "data_deletion": ("Data deletion", "public"),
     "signup": ("Signup page", "public"),
-    "login": ("Login page", "public"),
-    "google_signup_start": ("Google sign-in / sign-up start", "public"),
     "homepage_assistant": ("Homepage assistant", "public"),
     "dashboard:home": ("Dashboard home", "app"),
     "dashboard:accounts": ("Accounts", "app"),
@@ -43,7 +41,6 @@ PAGES = {
     "dashboard:insights": ("Insights", "app"),
     "dashboard:ai_insights": ("AI Insights", "app"),
     "dashboard:profile": ("Profile", "app"),
-    "dashboard:subscription": ("Subscription", "app"),
 }
 # Several URL names that one toggle covers.
 PAGE_ALIASES = {
@@ -54,6 +51,7 @@ PAGE_ALIASES = {
 MAINTENANCE_EXEMPT = {
     "google_signup_callback",
     "dashboard:razorpay_webhook",
+    "dashboard:subscription_verify_payment",
     "serve_media",
     "login",
     "logout",

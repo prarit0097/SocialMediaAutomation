@@ -25,6 +25,13 @@ def clear_cache(email) -> None:
 
 def _grant_end(email: str):
     """LIFETIME, the latest end date over unrevoked grants (may be past), or None. Cached per email."""
+    try:
+        return _grant_end_uncaught(email)
+    except Exception:  # noqa: BLE001 - runs on every request; a lookup error must not 500 the app
+        return None
+
+
+def _grant_end_uncaught(email: str):
     key = _cache_key(email)
     value = cache.get(key)
     if value is None:
