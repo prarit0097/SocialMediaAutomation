@@ -94,23 +94,23 @@ def _openai_json_completion(system_prompt: str, user_prompt: str, temperature: f
     max_tokens = int(getattr(settings, "OPENAI_MAX_TOKENS", 1500) or 1500)
     headers = {"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"}
     headers.update(cfg["extra_headers"])
+    payload = {
+        "model": cfg["model"],
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    }
+    if cfg["provider"] == "openai":
+        # OpenAI reasoning models (gpt-6.x) reject max_tokens and any non-default temperature.
+        payload["max_completion_tokens"] = max_tokens
+    else:
+        payload["max_tokens"] = max_tokens
+        payload["temperature"] = temperature
 
     try:
-        response = requests.post(
-            f"{cfg['base_url']}/chat/completions",
-            headers=headers,
-            json={
-                "model": cfg["model"],
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-            },
-            timeout=timeout,
-        )
+        response = requests.post(f"{cfg['base_url']}/chat/completions", headers=headers, json=payload, timeout=timeout)
     except requests.RequestException as exc:
         raise AIInsightsError(f"AI request failed: {exc}") from exc
 

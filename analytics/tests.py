@@ -1612,6 +1612,19 @@ class AIProviderConfigTests(TestCase):
                 _openai_json_completion("s", "u")
             self.assertEqual(str(ctx.exception), expected)
 
+    @override_settings(AI_PROVIDER="openai", OPENAI_API_KEY="test-key", OPENAI_MAX_TOKENS=900)
+    @patch("analytics.ai_service.requests.post")
+    def test_openai_payload_uses_reasoning_model_params(self, mock_post):
+        from analytics.ai_service import _openai_json_completion
+
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {"choices": [{"message": {"content": '{"ok": true}'}}]}
+        self.assertEqual(_openai_json_completion("s", "u"), {"ok": True})
+        payload = mock_post.call_args.kwargs["json"]
+        self.assertEqual(payload["max_completion_tokens"], 900)
+        self.assertNotIn("max_tokens", payload)
+        self.assertNotIn("temperature", payload)
+
 
 class AnalyticsAuditFixTests(TestCase):
     def setUp(self):
