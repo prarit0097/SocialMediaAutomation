@@ -2,30 +2,42 @@
 {% block title %}{% if new %}New guide{% else %}Edit guide{% endif %}{% endblock %}
 {% block page_title %}{% if new %}New guide{% else %}Edit: {{ article.title }}{% endif %}{% endblock %}
 {% block content %}
-<div class="ctl-toolbar">
-  <a class="ctl-btn ctl-btn-ghost" href="{% url 'control:blog' %}">All guides</a>
-  {% if not new %}
-    {% if hidden %}<span class="ctl-badge ctl-badge-danger">Hidden from the public blog</span>{% else %}<a class="ctl-btn ctl-btn-ghost" href="{% url 'blog_article' slug=slug %}" target="_blank" rel="noopener">View live guide</a>{% endif %}
-    {% if custom %}<span class="ctl-badge ctl-badge-ok">Created in panel</span>{% else %}<span class="ctl-badge">Built-in guide</span>{% endif %}
-  {% endif %}
+<nav class="ctl-breadcrumbs" aria-label="Breadcrumb"><a href="{% url 'control:blog' %}">Blog guides</a><span aria-hidden="true">/</span><span aria-current="page">{% if new %}New guide{% else %}{{ article.title }}{% endif %}</span></nav>
+{% if not new %}
+<div class="ctl-page-header">
+  <div class="ctl-row">
+    {% if hidden %}<span class="ctl-badge ctl-badge-danger">Hidden from the public blog</span>{% endif %}
+    {% if custom %}<span class="ctl-badge ctl-badge-accent">Created in panel</span>{% else %}<span class="ctl-badge ctl-badge-neutral">Built-in guide</span>{% endif %}
+  </div>
+  {% if not hidden %}<div class="ctl-page-actions"><a class="ctl-btn ctl-btn-ghost" href="{% url 'blog_article' slug=slug %}" target="_blank" rel="noopener">View live guide <svg class="ctl-icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>{% endif %}
 </div>
+{% endif %}
 <form method="post" class="ctl-card">
   {% csrf_token %}
-  {% for error in form.non_field_errors %}<div class="ctl-alert ctl-alert-error">{{ error }}</div>{% endfor %}
+  {% for error in form.non_field_errors %}<div class="ctl-alert ctl-alert-error" role="alert">{{ error }}</div>{% endfor %}
   {% if new %}
-    {% include "control/content/_field.html" with field=form.slug %}
-    <p class="ctl-muted">Lowercase letters, numbers and hyphens; becomes /blog/&lt;slug&gt;/ and cannot be changed later.</p>
+    {% include "control/content/_field.html" with field=form.slug hint="Lowercase letters, numbers and hyphens; becomes /blog/<slug>/ and cannot be changed later." %}
   {% endif %}
   {% include "control/content/_field.html" with field=form.title %}
   {% include "control/content/_field.html" with field=form.description %}
   {% include "control/content/_field.html" with field=form.published %}
-  {% if article_image %}<p><img src="{{ article_image }}" alt="" style="max-width:320px;border-radius:8px"></p>{% endif %}
-  {% include "control/content/_field.html" with field=form.image %}
-  {% include "control/content/_field.html" with field=form.image_url %}
-  {% include "control/content/_field.html" with field=form.image_alt %}
-  {% include "control/content/_field.html" with field=form.image_caption %}
+  <fieldset class="ctl-fieldset">
+    <legend>Cover image</legend>
+    {% if article_image %}<img class="ctl-thumb" src="{{ article_image }}" alt="Current cover image">{% endif %}
+    <div class="ctl-form-row">
+      {% include "control/content/_field.html" with field=form.image %}
+      {% include "control/content/_field.html" with field=form.image_url %}
+    </div>
+    <div class="ctl-form-row">
+      {% include "control/content/_field.html" with field=form.image_alt %}
+      {% include "control/content/_field.html" with field=form.image_caption %}
+    </div>
+  </fieldset>
   {% include "control/content/_sections_help.html" with points=False %}
   {% include "control/content/_field.html" with field=form.sections %}
-  <button class="ctl-btn ctl-btn-primary" type="submit">{% if new %}Publish guide{% else %}Save and publish{% endif %}</button>
+  <div class="ctl-form-actions">
+    <button class="ctl-btn ctl-btn-primary" type="submit">{% if new %}Publish guide{% else %}Save and publish{% endif %}</button>
+    <a class="ctl-btn ctl-btn-ghost" href="{% url 'control:blog' %}">Cancel</a>
+  </div>
 </form>
 {% endblock %}

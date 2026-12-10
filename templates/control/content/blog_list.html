@@ -2,36 +2,40 @@
 {% block title %}Blog{% endblock %}
 {% block page_title %}Blog guides{% endblock %}
 {% block content %}
-<div class="ctl-toolbar">
-  <a class="ctl-btn ctl-btn-primary" href="{% url 'control:blog_new' %}">New guide</a>
-  <a class="ctl-btn ctl-btn-ghost" href="{% url 'blog_index' %}" target="_blank" rel="noopener">View blog</a>
+<div class="ctl-page-header">
+  <p>Built-in guides can be edited, hidden or reset. Guides created here can be deleted.</p>
+  <div class="ctl-page-actions">
+    <a class="ctl-btn ctl-btn-ghost" href="{% url 'blog_index' %}" target="_blank" rel="noopener">View blog <svg class="ctl-icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+    <a class="ctl-btn ctl-btn-primary" href="{% url 'control:blog_new' %}"><svg class="ctl-icon" aria-hidden="true"><use href="#i-plus"/></svg> New guide</a>
+  </div>
 </div>
-<div class="ctl-card">
+{% if rows %}
+<div class="ctl-table-wrap">
   <table class="ctl-table">
-    <thead><tr><th>Guide</th><th>Published</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th scope="col">Guide</th><th scope="col">Published</th><th scope="col">Status</th><th scope="col" class="ctl-actions">Actions</th></tr></thead>
     <tbody>
       {% for row in rows %}
         <tr>
           <td>
             {% if row.hidden %}{{ row.article.title }}{% else %}<a href="{% url 'blog_article' slug=row.slug %}" target="_blank" rel="noopener">{{ row.article.title }}</a>{% endif %}
-            <br><small class="ctl-muted">{{ row.slug }}</small>
+            <br><span class="ctl-muted ctl-small ctl-mono">{{ row.slug }}</span>
           </td>
-          <td>{{ row.article.published }}</td>
+          <td class="ctl-nowrap">{{ row.article.published }}</td>
           <td>
-            {% if row.custom %}<span class="ctl-badge ctl-badge-ok">Panel</span>{% elif row.edited %}<span class="ctl-badge ctl-badge-warn">Edited</span>{% else %}<span class="ctl-badge">Built-in</span>{% endif %}
+            {% if row.custom %}<span class="ctl-badge ctl-badge-accent">Panel</span>{% elif row.edited %}<span class="ctl-badge ctl-badge-warn">Edited</span>{% else %}<span class="ctl-badge ctl-badge-neutral">Built-in</span>{% endif %}
             {% if row.hidden %}<span class="ctl-badge ctl-badge-danger">Hidden</span>{% endif %}
           </td>
-          <td>
-            <a class="ctl-btn" href="{% url 'control:blog_edit' slug=row.slug %}">Edit</a>
-            <form method="post" action="{% url 'control:blog_action' slug=row.slug %}" style="display:inline">
+          <td class="ctl-actions">
+            <a class="ctl-btn ctl-btn-sm" href="{% url 'control:blog_edit' slug=row.slug %}">Edit</a>
+            <form method="post" action="{% url 'control:blog_action' slug=row.slug %}">
               {% csrf_token %}
-              {% if row.hidden %}<button class="ctl-btn" type="submit" name="action" value="unhide">Unhide</button>{% else %}<button class="ctl-btn" type="submit" name="action" value="hide">Hide</button>{% endif %}
+              {% if row.hidden %}<button class="ctl-btn ctl-btn-sm" type="submit" name="action" value="unhide">Unhide</button>{% else %}<button class="ctl-btn ctl-btn-sm" type="submit" name="action" value="hide">Hide</button>{% endif %}
             </form>
             {% if row.custom or row.edited %}
-            <form method="post" action="{% url 'control:blog_action' slug=row.slug %}" style="display:inline">
+            <form method="post" action="{% url 'control:blog_action' slug=row.slug %}" data-confirm="{% if row.custom %}Delete &quot;{{ row.article.title }}&quot; for good? Its URL stops working.{% else %}Discard your edits to &quot;{{ row.article.title }}&quot; and show the built-in guide again?{% endif %}">
               {% csrf_token %}
-              <label><input type="checkbox" name="confirm" value="yes"> confirm</label>
-              {% if row.custom %}<button class="ctl-btn ctl-btn-danger" type="submit" name="action" value="delete">Delete</button>{% else %}<button class="ctl-btn ctl-btn-danger" type="submit" name="action" value="reset">Reset to built-in</button>{% endif %}
+              <input type="hidden" name="confirm" value="yes">
+              {% if row.custom %}<button class="ctl-btn ctl-btn-danger ctl-btn-sm" type="submit" name="action" value="delete">Delete</button>{% else %}<button class="ctl-btn ctl-btn-danger ctl-btn-sm" type="submit" name="action" value="reset">Reset to built-in</button>{% endif %}
             </form>
             {% endif %}
           </td>
@@ -40,4 +44,11 @@
     </tbody>
   </table>
 </div>
+{% else %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+  <h3>No guides yet</h3>
+  <a class="ctl-btn ctl-btn-primary" href="{% url 'control:blog_new' %}">New guide</a>
+</div>
+{% endif %}
 {% endblock %}

@@ -7,7 +7,7 @@
   <div class="ctl-page-actions"><a class="ctl-btn" href="?{% if qs_nopage %}{{ qs_nopage }}&amp;{% endif %}export=csv">Export CSV</a></div>
 </div>
 
-<section class="ctl-grid ctl-grid-3" aria-label="Revenue totals">
+<section class="ctl-grid ctl-grid-3 ctl-grid-stats" aria-label="Revenue totals">
   <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Revenue this month</span><span class="ctl-stat-value">&#8377;{{ totals.month }}</span></div>
   <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Revenue all time</span><span class="ctl-stat-value">&#8377;{{ totals.all_time }}</span><span class="ctl-stat-delta">{{ totals.paid_count }} paid orders</span></div>
   <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Refunded</span><span class="ctl-stat-value">&#8377;{{ totals.refund_total }}</span><span class="ctl-stat-delta{% if totals.refund_count %} ctl-stat-down{% endif %}">{{ totals.refund_count }} refunds</span></div>
@@ -48,7 +48,7 @@
     {% for o in page.object_list %}
       <tr><td><a class="ctl-mono" href="{% url 'control:orders_detail' o.pk %}">{{ o.order_id }}</a></td>
         <td><a href="{% url 'control:users_detail' o.user_id %}">{{ o.user.email }}</a></td>
-        <td>{{ o.plan_key }} / {{ o.billing_cycle }}</td><td class="ctl-num">{{ o.price_label|default:o.amount_paise }}</td>
+        <td>{{ o.plan_key }} / {{ o.billing_cycle }}</td><td class="ctl-num ctl-nowrap">{{ o.price_label|default:o.amount_paise }}</td>
         <td>{% if o.refunded_at %}<span class="ctl-badge ctl-badge-danger">Refunded</span>{% elif o.status == "verified" %}<span class="ctl-badge ctl-badge-ok">Verified</span>{% else %}<span class="ctl-badge ctl-badge-warn">Pending</span>{% endif %}</td>
         <td class="ctl-nowrap">{{ o.created_at|date:"d M Y H:i" }}</td></tr>
     {% endfor %}

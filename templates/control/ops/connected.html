@@ -39,22 +39,16 @@
         <td>{{ a.user.email }}</td>
         <td>{{ a.page_name }}<br><span class="ctl-muted ctl-small ctl-mono">{{ a.page_id }}</span></td>
         <td>{{ a.get_platform_display }}</td>
-        <td>{% if a.health.is_sync_stale %}<span class="ctl-badge ctl-badge-danger" title="{{ a.health.sync_state_reason }}">{{ a.health.sync_state|cut:"_"|capfirst }}</span>{% else %}<span class="ctl-badge ctl-badge-ok">Healthy</span>{% endif %}{% if not a.is_active %} <span class="ctl-badge ctl-badge-neutral">Inactive</span>{% endif %}</td>
+        <td>{% if a.health.is_sync_stale %}<span class="ctl-badge ctl-badge-danger" title="{{ a.health.sync_state_reason }}">{{ a.health.sync_state|cut:"_"|capfirst }}</span>{% else %}<span class="ctl-badge ctl-badge-ok">Healthy</span>{% endif %}</td>
         <td class="ctl-nowrap">{{ a.token_expires_at|date:"j M Y H:i"|default:"No expiry" }}</td>
         <td class="ctl-nowrap">{{ a.updated_at|date:"j M Y H:i" }}</td>
         <td class="ctl-actions">
           <form method="post" action="{% url 'control:connected_resync' a.pk %}">{% csrf_token %}<button class="ctl-btn ctl-btn-sm" type="submit" aria-label="Resync tokens for {{ a.page_name }}">Resync tokens</button></form>
           {% if a.is_active %}
-          <details class="ctl-confirm">
-            <summary class="ctl-btn ctl-btn-danger ctl-btn-sm">Deactivate</summary>
-            <div class="ctl-confirm-body">
-              <p>Stops all publishing to {{ a.page_name }}. Its scheduled posts will not go out until the customer reconnects it.</p>
-              <form method="post" action="{% url 'control:connected_deactivate' a.pk %}">{% csrf_token %}
-                <label class="ctl-check"><input type="checkbox" name="confirm" value="yes" required> Yes, deactivate this account</label>
-                <div class="ctl-form-actions"><button class="ctl-btn ctl-btn-danger-solid" type="submit">Deactivate</button></div>
-              </form>
-            </div>
-          </details>
+          <form method="post" action="{% url 'control:connected_deactivate' a.pk %}" data-confirm="Deactivate {{ a.page_name }}? All publishing to it stops until the customer reconnects it.">{% csrf_token %}
+            <input type="hidden" name="confirm" value="yes">
+            <button class="ctl-btn ctl-btn-danger ctl-btn-sm" type="submit" aria-label="Deactivate {{ a.page_name }}">Deactivate</button>
+          </form>
           {% endif %}
         </td>
       </tr>

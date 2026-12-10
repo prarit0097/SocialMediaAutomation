@@ -29,6 +29,7 @@
       <dt>Plan</dt><dd><strong>{{ profile.subscription_plan }}</strong> · {{ profile.get_subscription_status_display }}</dd>
       <dt>Expires</dt><dd>{{ profile.subscription_expires_on|date:"d M Y"|default:"-" }}</dd>
     </dl>
+    <hr class="ctl-divider">
     <form method="post" action="{% url 'control:users_action' u.pk %}">
       {% csrf_token %}<input type="hidden" name="action" value="set_plan">
       <div class="ctl-form-row">
@@ -63,7 +64,7 @@
       <thead><tr><th scope="col">Order</th><th scope="col">Plan</th><th scope="col" class="ctl-num">Amount</th><th scope="col">Status</th><th scope="col">Created</th></tr></thead>
       <tbody>
       {% for o in orders %}
-        <tr><td><a class="ctl-mono" href="{% url 'control:orders_detail' o.pk %}">{{ o.order_id }}</a></td><td>{{ o.plan_key }} / {{ o.billing_cycle }}</td><td class="ctl-num">{{ o.price_label|default:o.amount_paise }}</td>
+        <tr><td><a class="ctl-mono" href="{% url 'control:orders_detail' o.pk %}">{{ o.order_id }}</a></td><td>{{ o.plan_key }} / {{ o.billing_cycle }}</td><td class="ctl-num ctl-nowrap">{{ o.price_label|default:o.amount_paise }}</td>
           <td>{% if o.refunded_at %}<span class="ctl-badge ctl-badge-danger">Refunded</span>{% elif o.status == "verified" %}<span class="ctl-badge ctl-badge-ok">{{ o.get_status_display }}</span>{% else %}<span class="ctl-badge ctl-badge-warn">{{ o.get_status_display }}</span>{% endif %}</td><td class="ctl-nowrap">{{ o.created_at|date:"d M Y H:i" }}</td></tr>
       {% endfor %}
       </tbody>

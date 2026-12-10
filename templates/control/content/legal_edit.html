@@ -2,45 +2,51 @@
 {% block title %}{{ label }}{% endblock %}
 {% block page_title %}{{ label }}{% endblock %}
 {% block content %}
-<div class="ctl-toolbar">
-  <a class="ctl-btn ctl-btn-ghost" href="{% url 'control:legal' %}">All legal pages</a>
-  <a class="ctl-btn ctl-btn-ghost" href="{{ public_url }}" target="_blank" rel="noopener">View live page</a>
-  {% if override %}<span class="ctl-badge ctl-badge-warn">Edited {{ override.updated_at|date:"j M Y H:i" }} by {{ override.updated_by }}</span>{% else %}<span class="ctl-badge ctl-badge-ok">Showing built-in text</span>{% endif %}
+<nav class="ctl-breadcrumbs" aria-label="Breadcrumb"><a href="{% url 'control:legal' %}">Legal pages</a><span aria-hidden="true">/</span><span aria-current="page">{{ label }}</span></nav>
+<div class="ctl-page-header">
+  <div class="ctl-row">{% if override %}<span class="ctl-badge ctl-badge-warn">Edited {{ override.updated_at|date:"j M Y H:i" }} by {{ override.updated_by }}</span>{% else %}<span class="ctl-badge ctl-badge-neutral">Showing built-in text</span>{% endif %}</div>
+  <div class="ctl-page-actions"><a class="ctl-btn ctl-btn-ghost" href="{{ public_url }}" target="_blank" rel="noopener">View live page <svg class="ctl-icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
 </div>
 
 {% if preview %}
-<div class="ctl-card" aria-label="Preview">
-  <p class="ctl-muted">Preview (not saved). {{ preview.eyebrow }} · Last updated {{ preview.last_updated }}</p>
-  <h2>{{ preview.title }}</h2>
+<section class="ctl-card" aria-labelledby="pv-h">
+  <div class="ctl-card-header">
+    <div><p class="ctl-card-sub ctl-mt-0">Preview (not saved). {{ preview.eyebrow }} · Last updated {{ preview.last_updated }}</p>
+    <h2 class="ctl-card-title" id="pv-h">{{ preview.title }}</h2></div>
+  </div>
   <p>{{ preview.intro }}</p>
   {% for section in preview.sections %}
     <h3>{{ section.heading }}</h3>
     <ul>{% for point in section.points %}<li>{{ point }}</li>{% endfor %}</ul>
   {% endfor %}
-</div>
+</section>
 {% endif %}
 
 <form method="post" class="ctl-card">
   {% csrf_token %}
-  {% for error in form.non_field_errors %}<div class="ctl-alert ctl-alert-error">{{ error }}</div>{% endfor %}
+  {% for error in form.non_field_errors %}<div class="ctl-alert ctl-alert-error" role="alert">{{ error }}</div>{% endfor %}
   {% include "control/content/_field.html" with field=form.eyebrow %}
   {% include "control/content/_field.html" with field=form.title %}
   {% include "control/content/_field.html" with field=form.last_updated %}
   {% include "control/content/_field.html" with field=form.intro %}
   {% include "control/content/_sections_help.html" with points=True %}
   {% include "control/content/_field.html" with field=form.sections %}
-  <div class="ctl-toolbar">
+  <div class="ctl-form-actions">
+    {# Preview stays first so pressing Enter previews instead of publishing #}
     <button class="ctl-btn" type="submit" name="action" value="preview">Preview</button>
     <button class="ctl-btn ctl-btn-primary" type="submit" name="action" value="save">Save and publish</button>
   </div>
 </form>
 
 {% if override %}
-<form method="post" class="ctl-card">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="reset">
-  <label><input type="checkbox" name="confirm" value="yes"> Discard the panel edits and show the built-in text again</label>
-  <button class="ctl-btn ctl-btn-danger" type="submit">Reset to built-in</button>
-</form>
+<section class="ctl-danger-zone" aria-labelledby="rs-h">
+  <h2 id="rs-h">Reset to built-in text</h2>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reset">
+    <label class="ctl-check"><input type="checkbox" name="confirm" value="yes" required> Discard the panel edits and show the built-in text again</label>
+    <div class="ctl-form-actions ctl-mt-0"><button class="ctl-btn ctl-btn-danger" type="submit">Reset to built-in</button></div>
+  </form>
+</section>
 {% endif %}
 {% endblock %}

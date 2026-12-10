@@ -2,16 +2,19 @@
 {% block title %}Legal pages{% endblock %}
 {% block page_title %}Legal pages{% endblock %}
 {% block content %}
-<div class="ctl-card">
+<div class="ctl-page-header">
+  <p>Edits replace the built-in text on the public page as soon as you save. Reset brings the built-in text back.</p>
+</div>
+<div class="ctl-table-wrap">
   <table class="ctl-table">
-    <thead><tr><th>Page</th><th>Content</th><th>Last change</th><th></th></tr></thead>
+    <thead><tr><th scope="col">Page</th><th scope="col">Content</th><th scope="col">Last change</th><th scope="col" class="ctl-actions"><span class="ctl-sr-only">Actions</span></th></tr></thead>
     <tbody>
       {% for page in pages %}
         <tr>
           <td><a href="{{ page.public_url }}" target="_blank" rel="noopener">{{ page.label }}</a></td>
-          <td>{% if page.override %}<span class="ctl-badge ctl-badge-warn">Edited</span>{% else %}<span class="ctl-badge ctl-badge-ok">Built-in</span>{% endif %}</td>
+          <td>{% if page.override %}<span class="ctl-badge ctl-badge-warn">Edited</span>{% else %}<span class="ctl-badge ctl-badge-neutral">Built-in</span>{% endif %}</td>
           <td class="ctl-muted">{% if page.override %}{{ page.override.updated_at|date:"j M Y H:i" }} by {{ page.override.updated_by }}{% else %}-{% endif %}</td>
-          <td><a class="ctl-btn" href="{% url 'control:legal_edit' page_key=page.key %}">Edit</a></td>
+          <td class="ctl-actions"><a class="ctl-btn ctl-btn-sm" href="{% url 'control:legal_edit' page_key=page.key %}" aria-label="Edit {{ page.label }}">Edit</a></td>
         </tr>
       {% endfor %}
     </tbody>

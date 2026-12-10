@@ -6,7 +6,7 @@
   <p>Customers, revenue and publishing at a glance. Figures are live on every load.</p>
 </div>
 
-<section class="ctl-grid" aria-labelledby="kpi-h">
+<section class="ctl-grid ctl-grid-3 ctl-grid-stats" aria-labelledby="kpi-h">
   <h2 class="ctl-sr-only" id="kpi-h">Key numbers</h2>
   <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Total users</span><span class="ctl-stat-value">{{ kpi.users_total }}</span><span class="ctl-stat-delta{% if kpi.users_week %} ctl-stat-up{% endif %}">+{{ kpi.users_week }} this week</span></div>
   <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Active paid</span><span class="ctl-stat-value">{{ kpi.paid_active }}</span></div>

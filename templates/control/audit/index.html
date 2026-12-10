@@ -2,54 +2,72 @@
 {% block title %}Audit log{% endblock %}
 {% block page_title %}Audit log{% endblock %}
 {% block content %}
-<p class="ctl-muted">Every sign-in attempt and every change made from the panel. Entries can't be edited or deleted.</p>
+<div class="ctl-page-header">
+  <p>Every sign-in attempt and every change made from the panel. Entries can't be edited or deleted.</p>
+  <div class="ctl-page-actions"><a class="ctl-btn" href="?{{ query }}{% if query %}&amp;{% endif %}export=csv">Export CSV</a></div>
+</div>
 
-<form method="get" class="ctl-toolbar" aria-label="Filter audit log">
-  <label class="ctl-label" for="f-actor">Actor</label>
-  <input class="ctl-input" id="f-actor" name="actor" value="{{ f.actor }}" placeholder="email or server">
-  <label class="ctl-label" for="f-action">Action starts with</label>
-  <input class="ctl-input" id="f-action" name="action" value="{{ f.action }}" placeholder="login.">
-  <label class="ctl-label" for="f-success">Result</label>
-  <select class="ctl-select" id="f-success" name="success">
-    <option value="">Any</option>
-    <option value="yes"{% if f.success == "yes" %} selected{% endif %}>Succeeded</option>
-    <option value="no"{% if f.success == "no" %} selected{% endif %}>Failed</option>
-  </select>
-  <label class="ctl-label" for="f-since">From</label>
-  <input class="ctl-input" type="date" id="f-since" name="since" value="{{ f.since }}">
-  <label class="ctl-label" for="f-until">To</label>
-  <input class="ctl-input" type="date" id="f-until" name="until" value="{{ f.until }}">
-  <label class="ctl-label" for="f-q">Text</label>
-  <input class="ctl-input" id="f-q" name="q" value="{{ f.q }}" placeholder="target, IP, details">
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Filter audit log">
+  <div class="ctl-field">
+    <label class="ctl-label" for="f-actor">Actor</label>
+    <input class="ctl-input" id="f-actor" name="actor" value="{{ f.actor }}" placeholder="Email or server">
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="f-action">Action starts with</label>
+    <input class="ctl-input" id="f-action" name="action" value="{{ f.action }}" placeholder="login.">
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="f-success">Result</label>
+    <select class="ctl-select" id="f-success" name="success">
+      <option value="">Any</option>
+      <option value="yes"{% if f.success == "yes" %} selected{% endif %}>Succeeded</option>
+      <option value="no"{% if f.success == "no" %} selected{% endif %}>Failed</option>
+    </select>
+  </div>
+  <div class="ctl-field"><label class="ctl-label" for="f-since">From</label><input class="ctl-input" type="date" id="f-since" name="since" value="{{ f.since }}"></div>
+  <div class="ctl-field"><label class="ctl-label" for="f-until">To</label><input class="ctl-input" type="date" id="f-until" name="until" value="{{ f.until }}"></div>
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="f-q">Text</label>
+    <input class="ctl-input" type="search" id="f-q" name="q" value="{{ f.q }}" placeholder="Target, IP, details">
+  </div>
   <button class="ctl-btn ctl-btn-primary" type="submit">Filter</button>
-  <a class="ctl-btn" href="?{{ query }}{% if query %}&amp;{% endif %}export=csv">Export CSV</a>
+  {% if query %}<a class="ctl-btn ctl-btn-ghost" href="?">Clear</a>{% endif %}
 </form>
 
-<section class="ctl-card">
-  <table class="ctl-table">
+{% if page.object_list %}
+<div class="ctl-table-wrap">
+  <table class="ctl-table ctl-table-compact">
     <thead><tr><th scope="col">When</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Result</th><th scope="col">IP</th><th scope="col">Details</th></tr></thead>
     <tbody>
     {% for row in page %}
       <tr>
-        <td>{{ row.at|date:"Y-m-d H:i:s" }}</td>
+        <td class="ctl-nowrap">{{ row.at|date:"Y-m-d H:i:s" }}</td>
         <td>{{ row.actor_email }}</td>
         <td><code>{{ row.action }}</code></td>
         <td>{{ row.target }}</td>
         <td>{% if row.success %}<span class="ctl-badge ctl-badge-ok">OK</span>{% else %}<span class="ctl-badge ctl-badge-danger">Failed</span>{% endif %}</td>
-        <td>{{ row.ip }}</td>
-        <td class="ctl-muted">{% for k, v in row.details.items %}{{ k }}={{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+        <td class="ctl-mono">{{ row.ip }}</td>
+        <td class="ctl-muted ctl-small">{% for k, v in row.details.items %}{{ k }}={{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
       </tr>
-    {% empty %}
-      <tr><td colspan="7" class="ctl-muted">No entries match.</td></tr>
     {% endfor %}
     </tbody>
   </table>
-  {% if page.paginator.num_pages > 1 %}
-  <nav class="ctl-toolbar" aria-label="Pages">
-    {% if page.has_previous %}<a class="ctl-btn" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">Newer</a>{% endif %}
-    <span class="ctl-muted">Page {{ page.number }} of {{ page.paginator.num_pages }} ({{ page.paginator.count }} entries)</span>
-    {% if page.has_next %}<a class="ctl-btn" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Older</a>{% endif %}
-  </nav>
-  {% endif %}
-</section>
+</div>
+{% else %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-search"/></svg>
+  <h3>No entries match</h3>
+  <p>Change the filters, or clear them to see the whole log.</p>
+</div>
+{% endif %}
+{% if page.paginator.num_pages > 1 %}
+<nav class="ctl-pagination" aria-label="Pages">
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} entries</span>
+  <ul>
+    <li>{% if page.has_previous %}<a href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">Newer</a>{% else %}<span class="ctl-page is-disabled">Newer</span>{% endif %}</li>
+    <li><span class="ctl-page is-current" aria-current="page">{{ page.number }}</span></li>
+    <li>{% if page.has_next %}<a href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}" rel="next">Older</a>{% else %}<span class="ctl-page is-disabled">Older</span>{% endif %}</li>
+  </ul>
+</nav>
+{% endif %}
 {% endblock %}
