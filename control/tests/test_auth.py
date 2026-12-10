@@ -83,6 +83,7 @@ class PanelGateTests(ControlTestCase):
     GOOGLE_OAUTH_CLIENT_ID="cid",
     GOOGLE_OAUTH_CLIENT_SECRET="sec",
     GOOGLE_OAUTH_REDIRECT_URI="http://testserver/signup/google/callback/",
+    CONTROL_GOOGLE_MAX_AGE=300,
     **TEST_SETTINGS,
 )
 class GoogleFlowTests(ControlTestCase):
@@ -154,6 +155,20 @@ class GoogleFlowTests(ControlTestCase):
         resp = self.client.get("/signup/google/callback/", {"code": "c", "state": "not-a-panel-state"})
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/signup/", resp.url)
+
+
+class GoogleOldSessionTests(GoogleFlowTests):
+    """Default (max_age off): an owner whose Google sign-in is hours old still gets to the code step."""
+
+    def test_old_google_sign_in_is_accepted_when_max_age_is_off(self):
+        with self.settings(CONTROL_GOOGLE_MAX_AGE=0):
+            resp = self.client.post(panel_url("signin/google/"))
+            self.assertNotIn("max_age=", resp.url)
+            state = self.client.session["google_oauth_state"]
+            nonce = cache.get(f"google_oauth_state:{state}")["nonce"]
+            resp = self._callback(state, self._claims(nonce, auth_time=time.time() - 86400))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.url, panel_url("signin/code/"))
 
 
 class StepUpTests(ControlTestCase):

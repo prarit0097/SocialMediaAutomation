@@ -40,7 +40,7 @@ Who can open it: only the owner Google accounts listed in the server setting `CO
 
 Security layers, outermost first:
 - An unguessable URL prefix (set in `.env`, or derived from `SECRET_KEY`; print it with `manage.py control_url`). Every other path answers 404. An optional IP allowlist (`CONTROL_IP_ALLOWLIST`) returns 404 to any other IP.
-- Google sign-in through the app's existing Google OAuth redirect URI, with a verified email, nonce and a fresh Google re-authentication.
+- Google sign-in through the app's existing Google OAuth redirect URI, with a verified email, nonce, audience and expiry checks (an optional `CONTROL_GOOGLE_MAX_AGE` can also demand a recent Google sign-in; it is off by default because Google keeps older sign-ins and would refuse the owner).
 - The server-side owner email allowlist.
 - An authenticator-app code (TOTP, replay-protected) on every sign-in, with 10 single-use backup codes. The first sign-in enrolls the authenticator.
 - Lockout after repeated failures per IP and per email; it fails closed if the cache is down.
@@ -51,7 +51,7 @@ Security layers, outermost first:
 
 What the panel controls:
 - Settings and keys: every runtime setting, API keys and plan prices included, grouped by area with search. Secrets are stored encrypted (Fernet), shown only as their last 4 characters, never echoed back, and a panel value overrides `.env` live in every web process and Celery worker (cache version check per request/task); resetting it falls back to `.env`. Settings that Django bakes in at startup (cache, database, Celery limits and schedules, cookie/SSL/proxy settings incl. `TRUSTED_PROXY_HOPS`) stay `.env`-only and are shown read-only. Bootstrap values (`SECRET_KEY`, `FERNET_KEY(S)`, `DATABASE_URL`, `REDIS_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `CONTROL_*`) stay `.env`-only and are shown read-only.
-- Free access grants: give any email (signed up or not) the full paid plan for a number of days, months or years, or for life, either from today or extending the current end, and revoke it. A grant gives app access only, never panel access. Granted users and both owner emails pass the paywall, the Celery publishing gate and the post-login redirect, and their Subscription page shows "Lifetime access" or "Complimentary access until <date>" instead of payment buttons. The latest end date across active grants wins.
+- Free access grants: give any email (signed up or not) the full paid plan for a number of days, months or years, or for life, either from today or extending the current end, and revoke it. A grant gives app access only, never panel access. Granted users and both owner emails pass the paywall, the Celery publishing gate and the post-login redirect, and their Subscription page shows "Lifetime access" or "Complimentary access until <date>" instead of payment buttons, with a "You have full access" heading. Their Profile page and dashboard home show plan "Lifetime (owner)" or "Complimentary", status Active and expiry "Lifetime" or the grant end date (the stored profile plan is not changed). The latest end date across active grants wins.
 - Dashboard with key numbers: users and new signups, paid, trial and expired plans, free grants, revenue (month and total), posts today, healthy and broken connected accounts, with a signups/revenue chart.
 - Users, orders and payments, and leads from the public site, with CSV export (formula-safe). Per user: set plan and expiry, extend, disable/enable login, sign out of all devices (without touching the password), delete (typed confirmation; refused for owners, staff, or anyone with paid orders or posts in delivery). Money records (orders, payments) are read-only in the panel and link to Razorpay.
 - Pages and maintenance: switch 18 public pages and app sections on or off (sign-in, the subscription page and the panel can never be switched off) (public pages 404, app sections show a temporarily-unavailable page), maintenance mode (branded 503 with optional message and end time; the panel, Google callback, Razorpay webhook and payment verification, and app login stay reachable and owners bypass it), a new-signups switch (existing users, owners and granted emails can still sign in), and a scheduled announcement banner for public pages, the app, or both.
@@ -287,7 +287,7 @@ What it shows:
 
 What it supports:
 - operator-scoped planning data per logged-in user
-- API-backed monthly read/write calendar
+- API-backed monthly read/write calendar; each calendar item has a delete (×) button (`DELETE /api/planning/calendar/<id>/`, owner-only, CSRF-protected)
 - API-backed pillar/tag management
 - item updates (including drag/drop date movement)
 - OpenAI-backed content planner endpoint at `POST /api/planning/ai-calendar/`

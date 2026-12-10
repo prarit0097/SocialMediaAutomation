@@ -90,10 +90,13 @@ def google_start(request):
             "state": state,
             "nonce": nonce,
             "prompt": "select_account",
-            # Force a recent Google re-authentication; checked against auth_time below.
-            "max_age": str(int(getattr(settings, "CONTROL_GOOGLE_MAX_AGE", 300))),
         }
     )
+    max_age = int(getattr(settings, "CONTROL_GOOGLE_MAX_AGE", 0) or 0)
+    if max_age > 0:
+        # Ask Google for a recent re-authentication; checked against auth_time in the callback.
+        # Off by default: Google does not reliably force it, so a signed-in owner would be refused.
+        query += "&" + urlencode({"max_age": str(max_age)})
     return redirect(f"https://accounts.google.com/o/oauth2/v2/auth?{query}")
 
 
@@ -154,7 +157,7 @@ def google_callback(request):
     claims = _id_token_claims(str(payload.get("id_token") or ""))
     email = str(claims.get("email") or "").strip().lower()
     now = time.time()
-    max_age = int(getattr(settings, "CONTROL_GOOGLE_MAX_AGE", 300))
+    max_age = int(getattr(settings, "CONTROL_GOOGLE_MAX_AGE", 0) or 0)
 
     if (
         claims.get("iss") not in GOOGLE_ISSUERS
@@ -167,7 +170,7 @@ def google_callback(request):
         return _denied(request, "unverified_email", email)
     if not security.is_owner_email(email):
         return _denied(request, "not_owner", email, count=False)
-    if not _num(claims.get("auth_time")) or now - _num(claims.get("auth_time")) > max_age + 60:
+    if max_age > 0 and (not _num(claims.get("auth_time")) or now - _num(claims.get("auth_time")) > max_age + 60):
         return _denied(request, "stale_google_login", email)
     if security.is_locked(request, email):
         return _denied(request, "locked", email)

@@ -100,6 +100,7 @@ class HardeningTests(ControlTestCase):
     GOOGLE_OAUTH_CLIENT_ID="cid",
     GOOGLE_OAUTH_CLIENT_SECRET="sec",
     GOOGLE_OAUTH_REDIRECT_URI="http://testserver/signup/google/callback/",
+    CONTROL_GOOGLE_MAX_AGE=300,
     **TEST_SETTINGS,
 )
 class SignInHardeningTests(test_auth.GoogleFlowTests):

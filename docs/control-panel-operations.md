@@ -105,7 +105,7 @@ dc up -d web worker worker-insights beat
 | `CONTROL_IDLE_SECONDS` | `900` | Idle timeout of a panel session. |
 | `CONTROL_MAX_SESSION_SECONDS` | `28800` | Absolute session length. |
 | `CONTROL_STEPUP_SECONDS` | `300` | How long one step-up code covers data changes. |
-| `CONTROL_GOOGLE_MAX_AGE` | `300` | How recent the Google sign-in must be. |
+| `CONTROL_GOOGLE_MAX_AGE` | `0` (off) | Seconds; if set, require a Google sign-in this recent. Google often keeps an older sign-in, so turning it on can refuse the owner. |
 | `CONTROL_MAX_FAILURES` | `5` | Failed attempts before lockout. |
 | `CONTROL_LOCKOUT_SECONDS` | `1800` | Lockout length. |
 | `CONTROL_LOGIN_ALERTS` | `True` | Email both owners on every panel sign-in. |

@@ -212,16 +212,29 @@ def _profile_payload(user) -> dict:
 
     today = timezone.localdate()
     expiry = profile.subscription_expires_on
-    days_left = (expiry - today).days if expiry and expiry >= today else 0
+    plan, status, expiry_label = profile.subscription_plan, profile.subscription_status, None
+    from control.access import LIFETIME, full_access_end
+    from control.security import is_owner_email
+
+    # Full access (owner / complimentary grant) overrides what is shown; stored profile values stay untouched.
+    access_end = full_access_end(user)
+    if access_end is not None:
+        plan = "Lifetime (owner)" if is_owner_email(user.email) else "Complimentary"
+        status = UserProfile.SUBSCRIPTION_STATUS_ACTIVE
+        expiry = None if access_end == LIFETIME else access_end
+        expiry_label = "Lifetime" if access_end == LIFETIME else None
+    days_left = (expiry - today).days if expiry and expiry >= today else (None if expiry_label else 0)
 
     return {
         "email": user.email,
         "first_name": profile.resolved_first_name,
         "last_name": profile.resolved_last_name,
         "profile_picture_url": profile.profile_picture_url,
-        "subscription_plan": profile.subscription_plan,
-        "subscription_status": profile.subscription_status,
+        "full_access": access_end is not None,
+        "subscription_plan": plan,
+        "subscription_status": status,
         "subscription_expires_on": expiry.isoformat() if expiry else None,
+        "subscription_expires_label": expiry_label or (expiry.isoformat() if expiry else None),
         "days_left": days_left,
         "member_since": user.date_joined.strftime("%b %d, %Y") if user.date_joined else None,
         "connected_accounts": total_accounts,

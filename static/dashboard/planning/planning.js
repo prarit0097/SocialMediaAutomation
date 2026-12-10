@@ -118,7 +118,29 @@
             if (badge.dataset.dragging === "1") return;
             window.location.href = schedulerUrlForItem(item);
           });
-          itemsWrap.appendChild(badge);
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "planning-item-delete";
+          del.textContent = "×";
+          del.title = `Delete "${item.title}"`;
+          del.setAttribute("aria-label", `Delete ${item.title}`);
+          del.addEventListener("click", async () => {
+            if (!confirm(`Delete "${item.title}" from the planning calendar? This cannot be undone.`)) return;
+            try {
+              await fetchJSON(`/api/planning/calendar/${item.id}/`, {
+                method: "DELETE",
+                headers: { "X-CSRFToken": csrfToken },
+              });
+              items = items.filter((it) => it.id !== item.id);
+              renderCalendar();
+            } catch (err) {
+              alert(`Delete failed: ${err.message}`);
+            }
+          });
+          const row = document.createElement("div");
+          row.className = "planning-item-row";
+          row.append(badge, del);
+          itemsWrap.appendChild(row);
         });
 
         cell.addEventListener("dragover", (ev) => ev.preventDefault());
