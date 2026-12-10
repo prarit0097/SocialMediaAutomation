@@ -4365,6 +4365,11 @@ pre {
 }
 
 @media (max-width: 840px) {
+  /* Stacked nav makes the header tall; don't pin it over content on small screens. */
+  .topbar {
+    position: static;
+  }
+
   .topbar-inner {
     padding: 14px 16px;
     flex-direction: column;
@@ -4479,7 +4484,7 @@ pre {
 
 @media (max-width: 560px) {
   .brand-mark {
-    width: 120px;
+    width: 40px;
     height: 40px;
   }
 

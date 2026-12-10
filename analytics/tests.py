@@ -702,7 +702,7 @@ class AnalyticsApiTests(TestCase):
         snapshot = InsightSnapshot.objects.create(
             account=self.account,
             platform=FACEBOOK,
-            payload={"insights": [], "metadata": {}},
+            payload={"insights": [], "metadata": {"collection_mode": DAILY_HEAVY_COLLECTION_MODE}},
         )
         InsightSnapshot.objects.filter(id=snapshot.id).update(fetched_at=timezone.now() - timedelta(minutes=5))
 
@@ -713,6 +713,20 @@ class AnalyticsApiTests(TestCase):
         self.assertFalse(body["has_active_run"])
         self.assertEqual(body["completed_count"], 1)
         self.assertTrue(body["auto_reconciled"])
+
+    def test_force_refresh_status_reconcile_ignores_manual_snapshots(self):
+        run = BulkInsightRefreshRun.objects.create(
+            user=self.user, status=BulkInsightRefreshRun.STATUS_RUNNING, total_accounts=1, queued_count=1,
+            completed_count=0, failed_count=0, skipped_no_token=0, enqueue_failed=0,
+        )
+        run_time = timezone.now() - timedelta(minutes=1)
+        BulkInsightRefreshRun.objects.filter(id=run.id).update(started_at=run_time, updated_at=run_time)
+        # A user's manual refresh (no daily_heavy metadata) is not a bulk-run outcome.
+        InsightSnapshot.objects.create(account=self.account, platform=FACEBOOK, payload={"insights": [], "metadata": {}})
+
+        body = self.client.get("/api/insights/force-refresh-all/status/").json()
+        self.assertEqual(body["completed_count"], 0)
+        self.assertEqual(body["status"], "running")
 
     def test_force_refresh_status_reconcile_ignores_other_users_snapshots(self):
         second_user = get_user_model().objects.create_user(username="other-force-refresh", password="pass12345")
@@ -847,7 +861,8 @@ class AnalyticsApiTests(TestCase):
         self.assertEqual(response.status_code, 502)
         body = response.json()
         self.assertEqual(body["error"], "AI insights unavailable")
-        self.assertIn("OPENAI_API_KEY", body["details"])
+        # Provider error text is logged, never returned to the user.
+        self.assertNotIn("OPENAI_API_KEY", body["details"])
 
     @patch("analytics.services._get_published_posts")
     @patch("analytics.services.MetaClient.fetch_facebook_published_posts_count")
@@ -1102,8 +1117,8 @@ class AnalyticsApiTests(TestCase):
 
         indexed = {row["metric"]: row for row in rows}
         # FB reach/views metrics were removed by Meta -> N/A (not a stale/zero number).
-        self.assertEqual(indexed["Total Reach"]["facebook"], "N/A")
-        self.assertEqual(indexed["Total Reach"]["instagram"], 15)
+        self.assertEqual(indexed["Total Reach (sum of daily)"]["facebook"], "N/A")
+        self.assertEqual(indexed["Total Reach (sum of daily)"]["instagram"], 15)
         self.assertEqual(indexed["Total Profile Views"]["facebook"], 20)
         self.assertEqual(indexed["Total Accounts Engaged"]["facebook"], "N/A")
         self.assertEqual(indexed["Total Interactions"]["facebook"], 50)
@@ -1448,7 +1463,7 @@ class AnalyticsAutomationTaskTests(TestCase):
     def test_prune_insight_snapshots_keeps_latest_n_per_account(self):
         from analytics.tasks import prune_insight_snapshots
 
-        base = timezone.now() - timedelta(days=10)
+        base = timezone.now() - timedelta(days=30)
         created_ids = []
         for i in range(5):
             snap = InsightSnapshot.objects.create(
@@ -1467,10 +1482,47 @@ class AnalyticsAutomationTaskTests(TestCase):
         # The two newest (days 3 and 4) are retained.
         self.assertEqual(remaining, {created_ids[3], created_ids[4]})
 
+    def test_prune_insight_snapshots_never_deletes_recent_rows(self):
+        from analytics.tasks import prune_insight_snapshots
+
+        ids = []
+        for days_ago in (20, 10, 8, 1):
+            snap = InsightSnapshot.objects.create(account=self.account, platform=FACEBOOK, payload={})
+            InsightSnapshot.objects.filter(id=snap.id).update(fetched_at=timezone.now() - timedelta(days=days_ago))
+            ids.append(snap.id)
+
+        result = prune_insight_snapshots.apply(kwargs={"retention_per_account": 1}).result
+
+        # Only the 20-day-old row goes: rows <15 days old feed the 7-day follower change.
+        self.assertEqual(result["deleted"], 1)
+        self.assertEqual(set(InsightSnapshot.objects.values_list("id", flat=True)), set(ids[1:]))
+
+    @override_settings(CELERY_TIMEZONE="Asia/Kolkata")
+    @patch("analytics.tasks.refresh_account_insights_snapshot.apply_async")
+    def test_queue_daily_heavy_refresh_uses_local_day_window(self, mock_apply_async):
+        from datetime import datetime, timezone as dt_timezone
+
+        # 00:30 IST on Jan 10 == 19:00 UTC on Jan 9. A snapshot at 10:00 UTC Jan 9 is
+        # "yesterday" locally, so the account must be queued again.
+        now = datetime(2026, 1, 9, 19, 0, tzinfo=dt_timezone.utc)
+        snap = InsightSnapshot.objects.create(
+            account=self.account,
+            platform=FACEBOOK,
+            payload={"metadata": {"collection_mode": DAILY_HEAVY_COLLECTION_MODE}},
+        )
+        InsightSnapshot.objects.filter(id=snap.id).update(fetched_at=datetime(2026, 1, 9, 10, 0, tzinfo=dt_timezone.utc))
+
+        with patch("django.utils.timezone.now", return_value=now):
+            result = queue_daily_heavy_insight_refresh()
+
+        self.assertEqual(result["queued"], 1)
+        mock_apply_async.assert_called_once_with(args=[self.account.id], kwargs={"force": False}, priority=1)
+
 
 class PublishedPostsStatsFallbackTests(TestCase):
     def setUp(self):
         self.account = ConnectedAccount.objects.create(
+            user=get_user_model().objects.create_user(username="fallback-owner", password="pass12345"),
             platform=FACEBOOK,
             page_id="fb-page-1",
             page_name="Fallback Page",
@@ -1544,3 +1596,88 @@ class AIProviderConfigTests(TestCase):
         self.assertIn("openrouter.ai", cfg["base_url"])
         self.assertEqual(cfg["extra_headers"].get("X-Title"), "Postzyo")
         self.assertEqual(active_ai_model(), "deepseek/deepseek-chat")
+
+    @override_settings(OPENAI_API_KEY="test-key")
+    @patch("analytics.ai_service.requests.post")
+    def test_provider_error_payload_shapes_do_not_crash(self, mock_post):
+        from analytics.ai_service import _openai_json_completion
+
+        for body, expected in (({"error": "quota exceeded"}, "quota exceeded"),
+                               ({"error": ["bad"]}, "['bad']"),
+                               ([1, 2], "[1, 2]"),
+                               ({"error": {"message": "nope"}}, "nope")):
+            mock_post.return_value.status_code = 429
+            mock_post.return_value.json.return_value = body
+            with self.assertRaises(AIInsightsError) as ctx:
+                _openai_json_completion("s", "u")
+            self.assertEqual(str(ctx.exception), expected)
+
+
+class AnalyticsAuditFixTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    @override_settings(AI_DAILY_LIMIT_PER_USER=2)
+    def test_ai_daily_quota_blocks_after_limit(self):
+        from analytics.ai_service import consume_ai_daily_quota
+
+        self.assertTrue(consume_ai_daily_quota(7))
+        self.assertTrue(consume_ai_daily_quota(7))
+        self.assertFalse(consume_ai_daily_quota(7))
+        self.assertTrue(consume_ai_daily_quota(8))  # per user
+
+    def test_refund_gives_back_a_failed_call(self):
+        from analytics.ai_service import consume_ai_daily_quota, refund_ai_daily_quota
+
+        with self.settings(AI_DAILY_LIMIT_PER_USER=1):
+            self.assertTrue(consume_ai_daily_quota(9))
+            refund_ai_daily_quota(9)
+            self.assertTrue(consume_ai_daily_quota(9))
+            self.assertFalse(consume_ai_daily_quota(9))
+
+    @override_settings(AI_DAILY_LIMIT_PER_USER=0)
+    def test_ai_profile_insights_returns_429_over_daily_limit(self):
+        user = get_user_model().objects.create_user(username="ai-cap", password="pass12345")
+        account = ConnectedAccount.objects.create(
+            user=user, platform=FACEBOOK, page_id="cap-1", page_name="Cap", access_token="t"
+        )
+        InsightSnapshot.objects.create(account=account, platform=FACEBOOK, payload={"insights": []})
+        client = Client()
+        client.login(username="ai-cap", password="pass12345")
+        with patch("analytics.views.generate_profile_ai_insights") as mock_generate:
+            response = client.post(f"/api/ai-insights/{account.id}/", data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 429)
+        mock_generate.assert_not_called()
+
+    def test_comparison_rows_keep_real_zero_values(self):
+        recent = (timezone.now() - timedelta(days=1)).isoformat()
+        rows = build_comparison_rows(
+            [
+                {"platform": FACEBOOK, "summary": {}, "insights": [
+                    {"name": "page_actions_post_reactions_like_total", "values": [{"value": 0}]}]},
+                {"platform": INSTAGRAM, "summary": {}, "insights": []},
+            ],
+            [
+                {"platform": "facebook", "published_at": recent, "total_likes": 9},
+                {"platform": "instagram", "published_at": recent, "total_likes": 0,
+                 "total_comments": 0, "total_shares": 0, "total_saves": 0},
+            ],
+        )
+        indexed = {row["metric"]: row for row in rows}
+        self.assertEqual(indexed["Total Likes"]["facebook"], 0)  # real 0, no fallback to 9
+        self.assertEqual(indexed["Total Interactions"]["instagram"], 0)  # not "N/A"
+
+    @override_settings(CELERY_TIMEZONE="Asia/Kolkata")
+    def test_best_time_slot_bucketed_in_local_zone(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        from analytics.views import _weekday_slot
+
+        # 20:00 UTC Monday == 01:30 IST Tuesday.
+        self.assertEqual(_weekday_slot(datetime(2026, 1, 5, 20, 0, tzinfo=dt_timezone.utc)), ("Tue", "00:00-02:00"))
+
+    def test_top_posts_sent_to_ai_have_no_media_url(self):
+        from analytics.views import _top_posts_snapshot
+
+        rows = _top_posts_snapshot([{"id": 1, "message": "hi", "media_url": "https://x/y.jpg", "likes": 1}])
+        self.assertNotIn("media_url", rows[0])

@@ -131,7 +131,9 @@
           if (!source || !targetDate) return;
           const sourceDate = new Date(source.start_at);
           if (Number.isNaN(sourceDate.getTime())) { alert("This item has an invalid date and cannot be moved."); return; }
-          const nextStart = `${targetDate}T${pad(sourceDate.getHours())}:${pad(sourceDate.getMinutes())}:00`;
+          const [ty, tm, td] = targetDate.split("-").map(Number);
+          // Send an explicit UTC instant; a bare local string would be read as UTC by the server.
+          const nextStart = new Date(ty, tm - 1, td, sourceDate.getHours(), sourceDate.getMinutes()).toISOString();
           try {
             const updated = await fetchJSON(`/api/planning/calendar/${id}/`, {
               method: "PATCH",
@@ -199,9 +201,11 @@
       .map((v) => Number(v.trim()))
       .filter((v) => Number.isFinite(v) && v > 0);
 
+    const startLocal = String(formData.get("start_at") || "");
+    const startDate = new Date(startLocal);
     const body = {
       title: String(formData.get("title") || "").trim(),
-      start_at: String(formData.get("start_at") || ""),
+      start_at: Number.isNaN(startDate.getTime()) ? startLocal : startDate.toISOString(),
       platform: String(formData.get("platform") || "both"),
       status: String(formData.get("status") || "draft"),
       caption: String(formData.get("caption") || ""),

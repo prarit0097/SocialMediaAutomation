@@ -185,7 +185,9 @@
         item.type = "button";
         item.className = "acct-pick-item";
         item.setAttribute("role", "option");
-        if (String(account.id) === String(hidden.value || "")) {
+        var isSelected = String(account.id) === String(hidden.value || "");
+        item.setAttribute("aria-selected", isSelected ? "true" : "false");
+        if (isSelected) {
           item.classList.add("is-selected");
         }
         item.appendChild(makeAvatar(account, name));

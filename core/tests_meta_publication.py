@@ -101,3 +101,27 @@ class MetaFinalPublicationTests(SimpleTestCase):
         self.assertIs(error.exception, token_error)
         with patch.object(client, "_get", return_value={"data": []}), self.assertRaises(MetaTransientError):
             client.check_ig_publishing_limit("ig", "token")
+
+
+@override_settings(META_REQUEST_RETRY_ATTEMPTS=1)
+class MetaClientErrorHandlingTests(SimpleTestCase):
+    def test_network_error_message_never_contains_request_url_secrets(self):
+        leak = requests.ConnectionError("https://graph.facebook.com/me?access_token=SECRET&client_secret=APPSECRET")
+        with patch("requests.get", side_effect=leak):
+            with self.assertRaises(MetaTransientError) as ctx:
+                MetaClient()._get("/me", {"access_token": "SECRET"})
+        self.assertNotIn("SECRET", str(ctx.exception))
+        self.assertIn("ConnectionError", str(ctx.exception))
+
+    def test_business_use_case_throttle_and_is_transient_flag_are_transient(self):
+        for body in (
+            b'{"error":{"message":"Application request limit reached","code":80004}}',
+            b'{"error":{"message":"Please retry","code":1234,"is_transient":true}}',
+        ):
+            with self.subTest(body=body):
+                response = requests.Response()
+                response.status_code = 400
+                response._content = body
+                with patch("requests.get", return_value=response):
+                    with self.assertRaises(MetaTransientError):
+                        MetaClient()._get("/me", {"access_token": "token"})

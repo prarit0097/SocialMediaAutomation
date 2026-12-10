@@ -24,6 +24,7 @@ from core.throttle import throttle_per_user
 from core.services.meta_client import MetaClient
 from integrations.models import ConnectedAccount
 from integrations.sync_state import build_account_sync_state
+from PIL import Image
 from publishing.media_utils import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, media_extension, prepare_instagram_media_url, resolve_local_media_storage_path, validate_public_media_url
 
 from .models import BLOCKED, CANCELLED, OUTCOME_UNKNOWN, RETRY_WAIT, WAITING_STATES, ScheduleChange, ScheduledPost, ScheduleRequest
@@ -211,7 +212,7 @@ def _prepare_media_for_instagram_schedule(media_url: str | None) -> tuple[str | 
         prepared = prepare_instagram_media_url(media_url)
     except MetaPermanentError as exc:
         return None, _bad_request(str(exc))
-    except OSError:
+    except (OSError, Image.DecompressionBombError):
         return None, _bad_request("Instagram media could not be prepared. Re-upload the file and try again.")
     return prepared, None
 
@@ -240,6 +241,15 @@ def _parse_schedule_time(value):
     if dt and timezone.is_naive(dt):
         return timezone.make_aware(dt, timezone=dt_timezone.utc)
     return dt.astimezone(dt_timezone.utc) if dt else None
+
+
+def _schedule_time_error(dt):
+    now = timezone.now()
+    if dt < now - timedelta(minutes=5):
+        return _bad_request("Scheduled time is in the past. Choose a future time.")
+    if dt > now + timedelta(days=183):
+        return _bad_request("Scheduled time can be at most 6 months ahead.")
+    return None
 
 
 def _display_timezone(value):
@@ -369,6 +379,9 @@ def schedule_post(request):
     message, media_url = payload.get("message") or "", payload.get("media_url") or None
     if not dt or not display_timezone or not isinstance(message, str) or (media_url and not isinstance(media_url, str)):
         return _bad_request("Provide valid schedule time, timezone, message and media URL.")
+    time_error = _schedule_time_error(dt)
+    if time_error:
+        return time_error
     message = message.strip()
     receipt, error = _schedule_receipt(request, "single", [account_id, platform], dt, display_timezone, message, media_url)
     if error:
@@ -450,6 +463,9 @@ def bulk_schedule_post(request):
     message, media_url = payload.get("message") or "", payload.get("media_url") or None
     if not dt or not display_timezone or not isinstance(message, str) or (media_url and not isinstance(media_url, str)):
         return _bad_request("Provide valid schedule time, timezone, message and media URL.")
+    time_error = _schedule_time_error(dt)
+    if time_error:
+        return time_error
     message = message.strip()
     receipt, error = _schedule_receipt(request, "bulk", sorted(deduped), dt, display_timezone, message, media_url)
     if error:
@@ -649,6 +665,9 @@ def _update_scheduled_post(request, post_id, *, is_retry):
     message, media_url = payload.get("message", post.message) or "", payload.get("media_url", post.media_url) or None
     if not dt or not display_timezone or not isinstance(message, str) or (media_url and not isinstance(media_url, str)):
         return _bad_request("Provide valid schedule time, timezone, message and media URL.")
+    time_error = _schedule_time_error(dt) if dt != post.scheduled_for else None
+    if time_error:
+        return time_error
     media_url, error = _target_media(post.account, media_url)
     if error:
         return error

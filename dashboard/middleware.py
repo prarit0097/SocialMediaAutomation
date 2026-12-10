@@ -18,7 +18,11 @@ class SubscriptionAccessMiddleware:
         if not request.user.is_authenticated:
             return self.get_response(request)
 
-        if request.path.startswith("/static/") or request.path.startswith("/media/"):
+        if request.path.startswith(("/static/", "/media/", "/admin/")):
+            return self.get_response(request)
+
+        # Staff run the service; never paywall them (the admin is their recovery path).
+        if request.user.is_staff:
             return self.get_response(request)
 
         user_id = request.user.pk
@@ -45,6 +49,7 @@ class SubscriptionAccessMiddleware:
             reverse("dashboard:subscription_expired"),
             reverse("dashboard:subscription_create_order"),
             reverse("dashboard:subscription_verify_payment"),
+            reverse("dashboard:razorpay_webhook"),
             reverse("logout"),
             reverse("pricing"),
             reverse("help"),

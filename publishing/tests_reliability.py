@@ -43,6 +43,33 @@ class PublishingReliabilityTests(TestCase):
             scheduled_for=when or timezone.now() - timedelta(minutes=2),
         )
 
+    @override_settings(CELERY_TASK_SOFT_TIME_LIMIT=60)
+    @patch("publishing.tasks._check_meta_usage_and_throttle")
+    @patch("publishing.tasks.publish_scheduled_post")
+    def test_instagram_final_write_waits_when_task_time_is_short(self, provider, _throttle):
+        sent = []
+        provider.side_effect = lambda post, before_final_write: (before_final_write(), sent.append(True))
+        post = self.post(self.instagram)
+        ScheduledPost.objects.filter(pk=post.pk).update(
+            ig_container_id="container-1", ig_container_created_at=timezone.now(),
+            attempt_token_generation=self.instagram.token_generation,
+        )
+
+        publish_post_task(post.id)
+
+        post.refresh_from_db()
+        self.assertEqual(sent, [])
+        self.assertEqual(post.status, "retry_wait")
+        self.assertIsNone(post.final_write_started_at)
+        self.assertEqual(post.ig_container_id, "container-1")
+
+    @patch("publishing.tasks.publish_scheduled_post", side_effect=MetaTransientError("Limit reached (code=80001)"))
+    def test_business_use_case_throttle_uses_provider_cooldown(self, _provider):
+        post = self.post()
+        publish_post_task(post.id)
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.blocked_reason), ("retry_wait", "provider_cooldown"))
+
     @patch("publishing.tasks.publish_post_task.apply_async")
     @patch("publishing.tasks.publish_scheduled_post", return_value="provider-id")
     def test_list_never_dispatches_due_or_recovers_stale_work(self, provider, enqueue):

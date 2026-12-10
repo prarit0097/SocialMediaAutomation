@@ -4,7 +4,9 @@ import hmac
 import logging
 import os
 import re
+import unicodedata
 import uuid
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -13,9 +15,10 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from accounts.models import UserProfile
@@ -35,11 +38,16 @@ def _normalize_base_url(value: str) -> str:
 ENV_META_KEYS = ("META_APP_ID", "META_APP_SECRET", "META_REDIRECT_URI")
 ENV_SIMPLE_VALUE_RE = re.compile(r"^[A-Za-z0-9_./:@+-]+$")
 SUBSCRIPTION_ORDER_CACHE_TTL = 3600
+RAZORPAY_NOT_CONFIGURED_MESSAGE = "Razorpay is not configured. Please contact support."
+RAZORPAY_WEBHOOK_EVENTS = {"payment.captured", "order.paid"}
+RAZORPAY_REVOKE_EVENTS = {"refund.processed", "payment.dispute.lost"}
 
 logger = logging.getLogger("dashboard")
 
 
-def _razorpay_capture_verified(order_id: str, payment_id: str, billing_cycle: str) -> tuple[bool, str | None]:
+def _razorpay_capture_verified(
+    order_id: str, payment_id: str, billing_cycle: str, expected_amount: int | None = None
+) -> tuple[bool, str | None]:
     """Defense-in-depth payment capture check. No-op unless RAZORPAY_VERIFY_CAPTURE=True.
 
     When enabled, fetches the payment from Razorpay and requires it to be CAPTURED for
@@ -80,7 +88,8 @@ def _razorpay_capture_verified(order_id: str, payment_id: str, billing_cycle: st
     status = str(data.get("status") or "").lower()
     if status != "captured":
         return False, "Payment capture is still pending. Please retry in a moment."
-    if int(data.get("amount") or 0) != int(plan["amount_paise"]):
+    # Compare with what this order was created for, so a later price change can't reject it.
+    if int(data.get("amount") or 0) != int(expected_amount or plan["amount_paise"]):
         return False, "Payment amount does not match the selected plan."
     if str(data.get("currency") or "").upper() != expected_currency:
         return False, "Payment currency does not match."
@@ -170,13 +179,17 @@ def _validate_meta_config(app_id: str, app_secret: str, redirect_uri: str) -> li
         "META_APP_SECRET": app_secret,
         "META_REDIRECT_URI": redirect_uri,
     }.items():
-        if "\n" in value or "\r" in value:
-            errors.append(f"{key} cannot contain newline characters.")
+        # Rejects newlines, tabs and other control/format chars that could inject extra .env lines.
+        if any((ch.isspace() and ch != " ") or unicodedata.category(ch).startswith("C") for ch in value):
+            errors.append(f"{key} cannot contain newline or control characters.")
 
     if redirect_uri:
         parts = urlparse(redirect_uri)
         if parts.scheme not in {"http", "https"} or not parts.netloc:
             errors.append("META_REDIRECT_URI must be a valid absolute http/https URL.")
+        public_host = urlparse(_normalize_base_url(getattr(settings, "PUBLIC_BASE_URL", ""))).netloc
+        if public_host and parts.netloc and parts.netloc != public_host:
+            errors.append(f"META_REDIRECT_URI must use the PUBLIC_BASE_URL host ({public_host}).")
     return errors
 
 
@@ -197,7 +210,7 @@ def _profile_payload(user) -> dict:
     total_pending = post_qs.filter(status__in=WAITING_STATES).count()
     total_scheduled = post_qs.count()
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     expiry = profile.subscription_expires_on
     days_left = (expiry - today).days if expiry and expiry >= today else 0
 
@@ -279,7 +292,13 @@ def _subscription_order_defaults(plan: dict, user) -> dict:
         "billing_cycle": plan["billing_cycle"],
         "price_label": plan["price_label"],
         "title": plan["title"],
+        "amount_paise": int(plan["amount_paise"]),
+        "currency": _razorpay_currency(),
     }
+
+
+def _razorpay_currency() -> str:
+    return str(getattr(settings, "RAZORPAY_CURRENCY", "INR") or "INR").strip().upper()
 
 
 def _clear_meta_runtime_caches(user_id: int | None) -> None:
@@ -407,6 +426,7 @@ def _token_health_payload(user):
     client = MetaClient()
     invalid_accounts: list[dict] = []
     validation_error = None
+    is_rate_limited = False
     for token, grouped_accounts in token_groups.items():
         # Cache debug_token results per unique token to avoid repeated
         # live Meta API calls on every health check refresh.
@@ -421,7 +441,10 @@ def _token_health_payload(user):
                 data = client.debug_token(token).get("data", {})
                 cache.set(dt_cache_key, data, _DEBUG_TOKEN_CACHE_TTL)
             except MetaAPIError as exc:
-                validation_error = str(exc)
+                # Raw Meta/network errors can echo request details; log them, show a generic line.
+                logger.warning("token health validation failed user_id=%s error=%s", getattr(user, "id", None), exc)
+                is_rate_limited = "code=4" in str(exc).lower()
+                validation_error = "Meta token validation could not be completed right now."
                 break
 
         if data.get("is_valid"):
@@ -437,9 +460,6 @@ def _token_health_payload(user):
                     "reason": invalid_reason,
                 }
             )
-
-    validation_error_text = str(validation_error or "")
-    is_rate_limited = "code=4" in validation_error_text.lower()
 
     if invalid_accounts:
         summary = "One or more Meta tokens are invalid or expired."
@@ -469,7 +489,7 @@ def _token_health_payload(user):
             "level": "ok",
             "label": "Healthy",
             "summary": "Recent reconnect completed. Meta health check hit app rate limit before any invalid token was confirmed.",
-            "reason": validation_error_text,
+            "reason": "Meta app request limit reached during validation.",
             "next_steps": [
                 "Wait 1-2 minutes and refresh once if you want a fresh validation pass.",
                 "If publishing still fails, reconnect the affected profile from Accounts.",
@@ -510,7 +530,7 @@ def _token_health_payload(user):
             "summary": "Connected Meta accounts are available in the app.",
             "reason": (
                 "Accounts are connected and usable in the workspace. "
-                f"Meta health validation returned: {validation_error}"
+                "Meta health validation could not be completed right now."
             ),
             "next_steps": [
                 "If scheduling or insights fail later, reconnect from Accounts and refresh the list.",
@@ -528,9 +548,7 @@ def _token_health_payload(user):
 
 
 def _can_manage_runtime_meta_config(user) -> bool:
-    if getattr(settings, "DEBUG", False):
-        return True
-    return bool(getattr(user, "is_authenticated", False) and getattr(user, "is_staff", False))
+    return bool(getattr(user, "is_authenticated", False) and getattr(user, "is_superuser", False))
 
 
 @login_required
@@ -638,6 +656,8 @@ def meta_app_config(request):
     except OSError as exc:
         return JsonResponse({"error": "Unable to update .env", "details": str(exc)}, status=500)
 
+    # Only this worker process picks up the new values now; other gunicorn/celery
+    # processes keep the old ones until they restart and re-read .env.
     _apply_meta_runtime_settings(updates)
     _clear_meta_runtime_caches(getattr(request.user, "id", None))
 
@@ -714,10 +734,8 @@ def profile_data(request):
 @throttle_per_user("10/m", scope="subscription_create_order")
 def subscription_create_order(request):
     if not _is_razorpay_configured():
-        return JsonResponse(
-            {"error": "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env."},
-            status=400,
-        )
+        logger.error("razorpay not configured: RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET missing")
+        return JsonResponse({"error": RAZORPAY_NOT_CONFIGURED_MESSAGE}, status=400)
 
     try:
         payload = json.loads(request.body.decode("utf-8") or "{}")
@@ -741,7 +759,6 @@ def subscription_create_order(request):
             "plan_key": plan_key,
             "billing_cycle": plan["billing_cycle"],
             "user_id": str(request.user.id),
-            "username": str(request.user.username),
         },
     }
 
@@ -753,16 +770,17 @@ def subscription_create_order(request):
             timeout=20,
         )
     except requests.RequestException as exc:
-        return JsonResponse({"error": f"Unable to reach Razorpay: {exc}"}, status=502)
+        logger.warning("razorpay order create unreachable user_id=%s error=%s", request.user.id, exc)
+        return JsonResponse({"error": "Payment service is unreachable right now. Please try again shortly."}, status=502)
 
     if response.status_code >= 400:
-        detail = ""
-        try:
-            body = response.json()
-            detail = str(body.get("error", {}).get("description") or body.get("error", {}).get("reason") or "").strip()
-        except ValueError:
-            detail = response.text[:300]
-        return JsonResponse({"error": detail or "Razorpay order creation failed."}, status=502)
+        logger.warning(
+            "razorpay order create failed user_id=%s http=%s body=%s",
+            request.user.id,
+            response.status_code,
+            response.text[:300],
+        )
+        return JsonResponse({"error": "Razorpay order creation failed. Please try again."}, status=502)
 
     order = response.json()
     order_id = str(order.get("id") or "").strip()
@@ -805,10 +823,8 @@ def subscription_create_order(request):
 @throttle_per_user("20/m", scope="subscription_verify_payment")
 def subscription_verify_payment(request):
     if not _is_razorpay_configured():
-        return JsonResponse(
-            {"error": "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env."},
-            status=400,
-        )
+        logger.error("razorpay not configured: RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET missing")
+        return JsonResponse({"error": RAZORPAY_NOT_CONFIGURED_MESSAGE}, status=400)
 
     try:
         payload = json.loads(request.body.decode("utf-8") or "{}")
@@ -829,6 +845,24 @@ def subscription_verify_payment(request):
     if not hmac.compare_digest(expected_signature, signature):
         return JsonResponse({"error": "Payment signature verification failed."}, status=400)
 
+    # Defense-in-depth (RAZORPAY_VERIFY_CAPTURE, on by default): confirm the payment is actually
+    # CAPTURED for the right order/amount/currency, closing the authorized-but-not-
+    # captured gap. Fails open if the Razorpay API itself is unreachable.
+    # Runs BEFORE taking the row lock so a slow Razorpay call never holds it; consumed_at
+    # is re-checked under the lock below.
+    existing = SubscriptionOrder.objects.filter(order_id=order_id, user=request.user).first()
+    precheck_amount = existing.amount_paise if existing else None
+    if existing:
+        precheck_cycle = "" if existing.consumed_at else str(existing.billing_cycle or "").strip().lower()
+    else:
+        cached_order = cache.get(_subscription_order_cache_key(order_id)) or {}
+        owned = int(cached_order.get("user_id") or 0) == int(request.user.id)
+        precheck_cycle = str(cached_order.get("billing_cycle") or "").strip().lower() if owned else ""
+    if precheck_cycle in SUBSCRIPTION_PLAN_CONFIG:
+        capture_ok, capture_error = _razorpay_capture_verified(order_id, payment_id, precheck_cycle, precheck_amount)
+        if not capture_ok:
+            return JsonResponse({"error": capture_error or "Payment is not captured yet."}, status=400)
+
     with transaction.atomic():
         order = (
             SubscriptionOrder.objects.select_for_update()
@@ -844,14 +878,20 @@ def subscription_verify_payment(request):
             if billing_cycle not in SUBSCRIPTION_PLAN_CONFIG:
                 return JsonResponse({"error": "Payment verification context is incomplete. Please retry checkout."}, status=400)
 
-            order = SubscriptionOrder.objects.create(
+            # get_or_create: two concurrent verifies for the same order must not race to IntegrityError.
+            order, _ = SubscriptionOrder.objects.get_or_create(
                 order_id=order_id,
-                user=request.user,
-                plan_key=str(cached_order.get("plan_key") or billing_cycle),
-                billing_cycle=billing_cycle,
-                price_label=str(cached_order.get("price_label") or ""),
-                title=str(cached_order.get("title") or ""),
+                defaults={
+                    "user": request.user,
+                    "plan_key": str(cached_order.get("plan_key") or billing_cycle),
+                    "billing_cycle": billing_cycle,
+                    "price_label": str(cached_order.get("price_label") or ""),
+                    "title": str(cached_order.get("title") or ""),
+                },
             )
+            if order.user_id != request.user.id:
+                return JsonResponse({"error": "Payment verification context expired. Please start checkout again."}, status=400)
+            order = SubscriptionOrder.objects.select_for_update().get(pk=order.pk)
 
         if order.consumed_at:
             already_processed = bool(order.razorpay_payment_id and order.razorpay_payment_id == payment_id)
@@ -871,23 +911,10 @@ def subscription_verify_payment(request):
         if billing_cycle not in SUBSCRIPTION_PLAN_CONFIG:
             return JsonResponse({"error": "Payment verification context is incomplete. Please retry checkout."}, status=400)
 
-        # Optional defense-in-depth (off by default): confirm the payment is actually
-        # CAPTURED for the right order/amount/currency, closing the authorized-but-not-
-        # captured gap. Enable only after confirming the Razorpay merchant capture mode.
-        capture_ok, capture_error = _razorpay_capture_verified(order_id, payment_id, billing_cycle)
-        if not capture_ok:
-            return JsonResponse({"error": capture_error or "Payment is not captured yet."}, status=400)
-
-        profile, _ = UserProfile.objects.select_for_update().get_or_create(user=request.user)
         try:
-            profile.activate_paid_plan(billing_cycle)
+            profile = _fulfil_order(order, payment_id)
         except ValueError:
             return JsonResponse({"error": "Unsupported billing cycle returned by payment verification."}, status=400)
-
-        order.razorpay_payment_id = payment_id
-        order.status = SubscriptionOrder.STATUS_VERIFIED
-        order.consumed_at = timezone.now()
-        order.save(update_fields=["razorpay_payment_id", "status", "consumed_at", "updated_at"])
 
     cache.delete(_subscription_order_cache_key(order_id))
     # Invalidate middleware subscription cache so the user gets access immediately.
@@ -905,3 +932,159 @@ def subscription_verify_payment(request):
             "subscription": _profile_payload(request.user),
         }
     )
+
+
+def _fulfil_order(order: SubscriptionOrder, payment_id: str) -> UserProfile:
+    """Activate the order's plan and mark it consumed. Caller must hold the order row lock.
+
+    Raises ValueError for an unsupported billing cycle (nothing is saved in that case).
+    """
+    profile, _ = UserProfile.objects.select_for_update().get_or_create(user_id=order.user_id)
+    profile.activate_paid_plan(str(order.billing_cycle or "").strip().lower())
+    order.razorpay_payment_id = payment_id
+    order.status = SubscriptionOrder.STATUS_VERIFIED
+    order.consumed_at = timezone.now()
+    order.save(update_fields=["razorpay_payment_id", "status", "consumed_at", "updated_at"])
+    return profile
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def razorpay_webhook(request):
+    """Server-to-server Razorpay webhook: activates a paid order even if the browser
+    never called verify-payment. Opt-in: disabled (404) unless RAZORPAY_WEBHOOK_SECRET is set.
+    After a valid signature it always answers 2xx so Razorpay does not retry forever.
+    """
+    secret = str(getattr(settings, "RAZORPAY_WEBHOOK_SECRET", "") or "").strip()
+    if not secret:
+        return HttpResponse(status=404)
+
+    signature = str(request.headers.get("X-Razorpay-Signature") or "").strip()
+    expected = hmac.new(secret.encode("utf-8"), request.body, hashlib.sha256).hexdigest()
+    if not signature or not hmac.compare_digest(expected, signature):
+        logger.warning("razorpay webhook rejected: bad signature")
+        return JsonResponse({"error": "Invalid signature."}, status=400)
+
+    try:
+        event = json.loads(request.body.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        logger.warning("razorpay webhook ignored: invalid JSON body")
+        return JsonResponse({"ok": True, "ignored": True})
+
+    event_type = str(event.get("event") or "")
+    if event_type in RAZORPAY_REVOKE_EVENTS:
+        return _razorpay_webhook_revoke(event_type, event.get("payload") or {})
+    if event_type not in RAZORPAY_WEBHOOK_EVENTS:
+        return JsonResponse({"ok": True, "ignored": True})
+
+    payload = event.get("payload") or {}
+    payment = (payload.get("payment") or {}).get("entity") or {}
+    order_entity = (payload.get("order") or {}).get("entity") or {}
+    order_id = str(payment.get("order_id") or order_entity.get("id") or "").strip()
+    payment_id = str(payment.get("id") or "").strip()
+    amount = payment.get("amount") if payment else order_entity.get("amount_paid")
+    currency = str(payment.get("currency") or order_entity.get("currency") or "").strip().upper()
+    if not order_id or not payment_id:
+        logger.warning("razorpay webhook ignored: missing ids event=%s", event_type)
+        return JsonResponse({"ok": True, "ignored": True})
+
+    with transaction.atomic():
+        order = SubscriptionOrder.objects.select_for_update().filter(order_id=order_id).first()
+        if not order or order.consumed_at:
+            return JsonResponse({"ok": True, "already_processed": bool(order)})
+
+        plan = SUBSCRIPTION_PLAN_CONFIG.get(str(order.billing_cycle or "").strip().lower())
+        if not plan:
+            logger.warning("razorpay webhook: unknown billing cycle order=%s", order_id)
+            return JsonResponse({"ok": True, "ignored": True})
+        expected_amount = int(order.amount_paise or plan["amount_paise"])
+        expected_currency = (order.currency or _razorpay_currency()).upper()
+        try:
+            amount_matches = int(amount or 0) == expected_amount
+        except (TypeError, ValueError):
+            amount_matches = False
+        if not amount_matches or currency != expected_currency:
+            logger.warning(
+                "razorpay webhook amount mismatch order=%s amount=%s %s expected=%s %s",
+                order_id, amount, currency, expected_amount, expected_currency,
+            )
+            return JsonResponse({"ok": True, "ignored": True})
+
+        try:
+            _fulfil_order(order, payment_id)
+        except ValueError:
+            logger.warning("razorpay webhook: unsupported billing cycle order=%s", order_id)
+            return JsonResponse({"ok": True, "ignored": True})
+
+    cache.delete(_subscription_order_cache_key(order_id))
+    cache.delete(f"sub_profile:{order.user_id}")
+    logger.info("razorpay webhook activated order=%s user_id=%s", order_id, order.user_id)
+    return JsonResponse({"ok": True})
+
+
+def _razorpay_webhook_revoke(event_type: str, payload: dict):
+    """Full refund or lost dispute: take the order's plan duration back off the subscription.
+
+    Only the part of the order's term that is still in the future is taken back
+    (term counted from when the order was consumed), so refunding an old, already
+    used-up order never cuts into a newer purchase. New expiry is floored at yesterday.
+    Idempotent via refunded_at. Partial refunds are ignored.
+    """
+    payment = (payload.get("payment") or {}).get("entity") or {}
+    refund = (payload.get("refund") or {}).get("entity") or {}
+    order_id = str(payment.get("order_id") or "").strip()
+    payment_id = str(payment.get("id") or refund.get("payment_id") or "").strip()
+    if not order_id:
+        logger.warning("razorpay webhook %s ignored: no order id", event_type)
+        return JsonResponse({"ok": True, "ignored": True})
+
+    with transaction.atomic():
+        order = (
+            SubscriptionOrder.objects.select_for_update()
+            .filter(order_id=order_id, consumed_at__isnull=False)
+            .first()
+        )
+        if not order or order.refunded_at:
+            return JsonResponse({"ok": True, "ignored": True})
+        if order.razorpay_payment_id and payment_id and order.razorpay_payment_id != payment_id:
+            logger.warning("razorpay webhook %s ignored: payment mismatch order=%s", event_type, order_id)
+            return JsonResponse({"ok": True, "ignored": True})
+        plan = SUBSCRIPTION_PLAN_CONFIG.get(str(order.billing_cycle or "").strip().lower())
+        if not plan:
+            logger.warning("razorpay webhook %s: unknown billing cycle order=%s", event_type, order_id)
+            return JsonResponse({"ok": True, "ignored": True})
+
+        if event_type == "refund.processed":
+            order_amount = int(order.amount_paise or plan["amount_paise"])
+            try:
+                paid = int(payment.get("amount") or 0)
+                fully_refunded = (paid > 0 and int(payment.get("amount_refunded") or 0) >= paid) or int(
+                    refund.get("amount") or 0
+                ) >= order_amount
+            except (TypeError, ValueError):
+                fully_refunded = False
+            if not fully_refunded:
+                logger.info("razorpay webhook partial refund ignored order=%s", order_id)
+                return JsonResponse({"ok": True, "ignored": True})
+
+        profile, _ = UserProfile.objects.select_for_update().get_or_create(user_id=order.user_id)
+        today = timezone.localdate()
+        yesterday = today - timedelta(days=1)
+        current = profile.subscription_expires_on or yesterday
+        bought_on = timezone.localdate(order.consumed_at)
+        if plan["billing_cycle"] == "yearly":
+            term_end = UserProfile._add_years(bought_on, 1)
+        else:
+            term_end = UserProfile._add_months(bought_on, 1)
+        unused_days = (term_end - today).days
+        if unused_days > 0:
+            profile.subscription_expires_on = max(current - timedelta(days=unused_days), yesterday)
+            profile.save(update_fields=["subscription_expires_on", "updated_at"])
+            profile.refresh_subscription_state()
+
+        order.refunded_at = timezone.now()
+        order.save(update_fields=["refunded_at", "updated_at"])
+
+    cache.delete(f"sub_profile:{order.user_id}")
+    logger.info("razorpay webhook %s revoked order=%s user_id=%s", event_type, order_id, order.user_id)
+    return JsonResponse({"ok": True})

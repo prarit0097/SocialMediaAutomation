@@ -18,6 +18,8 @@ RETRY_WAIT = "retry_wait"
 BLOCKED = "blocked"
 OUTCOME_UNKNOWN = "outcome_unknown"
 CANCELLED = "cancelled"
+INSTAGRAM_CAPTION_MAX_CHARS = 2200
+INSTAGRAM_MAX_HASHTAGS = 30
 WAITING_STATES = [POST_STATUS_PENDING, RETRY_WAIT, BLOCKED]
 DELIVERY_STATUSES = POST_STATUS_CHOICES + [
     (RETRY_WAIT, "Retry scheduled"), (BLOCKED, "Blocked"),
@@ -90,6 +92,12 @@ class ScheduledPost(models.Model):
 
         if self.platform == INSTAGRAM and not self.media_url:
             raise ValidationError({"media_url": "Instagram posts require media_url."})
+
+        if self.platform == INSTAGRAM and len(self.message or "") > INSTAGRAM_CAPTION_MAX_CHARS:
+            raise ValidationError({"message": f"Instagram captions are limited to {INSTAGRAM_CAPTION_MAX_CHARS} characters."})
+
+        if self.platform == INSTAGRAM and sum(word.startswith("#") for word in (self.message or "").split()) > INSTAGRAM_MAX_HASHTAGS:
+            raise ValidationError({"message": f"Instagram captions are limited to {INSTAGRAM_MAX_HASHTAGS} hashtags."})
 
     def save(self, *args, **kwargs):
         # Skip full validation on partial updates (status transitions, error

@@ -12,7 +12,7 @@
   </div>
   <div class="toolbar-surface">
     <div class="inline-controls">
-      <input type="text" id="ovSearch" placeholder="Search by page name…" autocomplete="off" style="flex:1 1 220px;min-width:200px">
+      <input type="text" id="ovSearch" aria-label="Search accounts by page name" placeholder="Search by page name…" autocomplete="off" style="flex:1 1 220px;min-width:200px">
       <select id="ovPlatform" aria-label="Filter by platform">
         <option value="all">All platforms</option>
         <option value="facebook">Facebook</option>
@@ -26,15 +26,15 @@
     <table class="ov-table" id="ovTable" hidden>
       <thead>
         <tr>
-          <th data-sort="page_name">Account</th>
-          <th data-sort="platform">Platform</th>
-          <th data-sort="followers" class="ov-num">Followers</th>
-          <th data-sort="follower_change_7d" class="ov-num">7d &Delta;</th>
-          <th data-sort="reach_7d" class="ov-num">Reach (7d)</th>
-          <th data-sort="engagement_7d" class="ov-num">Engagement (7d)</th>
-          <th data-sort="last_post_at">Last post</th>
-          <th data-sort="pending_count" class="ov-num">Queued</th>
-          <th data-sort="health">Health</th>
+          <th tabindex="0" data-sort="page_name">Account</th>
+          <th tabindex="0" data-sort="platform">Platform</th>
+          <th tabindex="0" data-sort="followers" class="ov-num">Followers</th>
+          <th tabindex="0" data-sort="follower_change_7d" class="ov-num">7d &Delta;</th>
+          <th tabindex="0" data-sort="reach_7d" class="ov-num"title="Sum of daily unique reach over the last 7 days (Instagram)">Reach (sum of daily, 7d)</th>
+          <th tabindex="0" data-sort="engagement_7d" class="ov-num">Engagement (7d)</th>
+          <th tabindex="0" data-sort="last_post_at">Last post</th>
+          <th tabindex="0" data-sort="pending_count" class="ov-num">Queued</th>
+          <th tabindex="0" data-sort="health">Health</th>
         </tr>
       </thead>
       <tbody id="ovBody"></tbody>
@@ -191,13 +191,23 @@
     table.hidden = rows.length === 0;
   }
 
-  document.querySelectorAll(".ov-table th[data-sort]").forEach((th) => {
-    th.addEventListener("click", () => {
+  const sortHeaders = document.querySelectorAll(".ov-table th[data-sort]");
+  const updateAriaSort = () => sortHeaders.forEach((h) => {
+    h.setAttribute("aria-sort", h.getAttribute("data-sort") === sortKey ? (sortDir === 1 ? "ascending" : "descending") : "none");
+  });
+  sortHeaders.forEach((th) => {
+    const activate = () => {
       const key = th.getAttribute("data-sort");
       if (sortKey === key) { sortDir *= -1; } else { sortKey = key; sortDir = (key === "page_name" || key === "platform") ? 1 : -1; }
+      updateAriaSort();
       render();
+    };
+    th.addEventListener("click", activate);
+    th.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activate(); }
     });
   });
+  updateAriaSort();
   searchEl.addEventListener("input", render);
   platformEl.addEventListener("change", render);
 

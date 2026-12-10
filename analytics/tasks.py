@@ -136,15 +136,19 @@ def queue_daily_heavy_insight_refresh(force: bool = False):
         total += len(batch_ids)
 
         if not force:
+            # Same CELERY_TIMEZONE day window as _has_daily_heavy_snapshot(); a UTC
+            # localdate() would disagree with the beat schedule around midnight.
+            _, day_start_utc, day_end_utc = _local_day_window()
             # Pre-filter accounts that already have today's DAILY-HEAVY snapshot.
             # Scope to collection_mode so a user's manual/force refresh earlier today
             # (a non-daily_heavy snapshot) does not make the daily job skip them.
             already_done = set(
                 InsightSnapshot.objects.filter(
                     account_id__in=batch_ids,
-                    fetched_at__date=timezone.localdate(),
+                    fetched_at__gte=day_start_utc,
+                    fetched_at__lt=day_end_utc,
                     payload__metadata__collection_mode=DAILY_HEAVY_COLLECTION_MODE,
-                ).values_list("account_id", flat=True).distinct()
+                ).order_by().values_list("account_id", flat=True).distinct()
             )
         else:
             already_done = set()
@@ -279,11 +283,12 @@ def refresh_account_insights_snapshot(self, account_id: int, force: bool = False
 
 @shared_task(name="analytics.tasks.prune_insight_snapshots")
 def prune_insight_snapshots(retention_per_account: int | None = None, batch_size: int = 500):
-    """Keep only the latest N InsightSnapshot rows per account; delete the rest.
+    """Keep the latest N InsightSnapshot rows per account plus every row from the
+    last INSIGHT_SNAPSHOT_MIN_AGE_DAYS (default 15); delete the rest.
 
-    Only the most-recent snapshot per account is ever read for responses, so older
-    rows are dead weight that bloat Postgres (and every multi-row reader). This task
-    is purely additive: it touches no read path. Deletes in id-batches to bound memory.
+    Readers use the latest snapshot and, for the Overview's 7-day follower change,
+    one snapshot 7-14 days older than it, so recent rows are never pruned even for
+    accounts refreshed many times a day. Deletes in id-batches to bound memory.
     """
     _close_idle_connections()
     if retention_per_account is None:
@@ -293,16 +298,22 @@ def prune_insight_snapshots(retention_per_account: int | None = None, batch_size
     except (TypeError, ValueError):
         retention_per_account = 30
 
+    min_age_days = int(getattr(settings, "INSIGHT_SNAPSHOT_MIN_AGE_DAYS", 15) or 15)
+    protected_since = timezone.now() - timedelta(days=min_age_days)
+
     deleted_total = 0
     accounts_pruned = 0
-    account_ids = list(InsightSnapshot.objects.values_list("account_id", flat=True).distinct())
+    # order_by() clears Meta.ordering, which would otherwise leak into DISTINCT.
+    account_ids = list(InsightSnapshot.objects.order_by().values_list("account_id", flat=True).distinct())
     for account_id in account_ids:
         keep_ids = list(
             InsightSnapshot.objects.filter(account_id=account_id)
             .order_by("-fetched_at")
             .values_list("id", flat=True)[:retention_per_account]
         )
-        stale_qs = InsightSnapshot.objects.filter(account_id=account_id).exclude(id__in=keep_ids)
+        stale_qs = InsightSnapshot.objects.filter(
+            account_id=account_id, fetched_at__lt=protected_since
+        ).exclude(id__in=keep_ids)
         pruned_this_account = False
         while True:
             batch_ids = list(stale_qs.values_list("id", flat=True)[:batch_size])

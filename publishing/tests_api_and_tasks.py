@@ -454,6 +454,54 @@ class PublishingApiTests(TestCase):
                 default_storage.delete(derived)
 
 
+    @patch("publishing.views.MetaClient.debug_token", return_value={"data": {"is_valid": True}})
+    def test_schedule_rejects_times_outside_allowed_window(self, _mock_debug_token):
+        for when in (timezone.now() - timedelta(minutes=10), timezone.now() + timedelta(days=200)):
+            for url, extra in (("schedule_post", {"account_id": self.account.id, "platform": FACEBOOK}), ("bulk_schedule_post", {"account_ids": [self.account.id]})):
+                with self.subTest(when=when, url=url):
+                    response = self.client.post(
+                        reverse(url), data={**extra, "message": "Hello", "scheduled_for": when.isoformat()},
+                        content_type="application/json",
+                    )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("error", response.json())
+        self.assertEqual(ScheduledPost.objects.count(), 0)
+
+    @patch("publishing.views.MetaClient.debug_token", return_value={"data": {"is_valid": True}})
+    @patch("publishing.views._prepare_media_for_instagram_schedule", side_effect=lambda url: (url, None))
+    @patch("publishing.views.validate_public_media_url")
+    def test_schedule_rejects_instagram_caption_limits(self, _validate, _prepare, _mock_debug_token):
+        for message in ("x" * 2201, " ".join(f"#tag{i}" for i in range(31))):
+            with self.subTest(length=len(message)):
+                response = self.client.post(
+                    reverse("schedule_post"),
+                    data={
+                        "account_id": self.ig_account.id, "platform": INSTAGRAM, "message": message,
+                        "media_url": "https://example.com/image.jpg",
+                        "scheduled_for": (timezone.now() + timedelta(minutes=10)).isoformat(),
+                    },
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(ScheduledPost.objects.count(), 0)
+
+    @override_settings(PUBLIC_BASE_URL="https://public.example.com")
+    @skipUnless(PIL_IMAGE is not None, "Pillow is required for Instagram local image optimization tests.")
+    def test_instagram_preparation_rejects_oversized_image_dimensions(self):
+        from io import BytesIO
+
+        from publishing.media_utils import prepare_instagram_media_url
+
+        buffer = BytesIO()
+        PIL_IMAGE.new("1", (8000, 6000)).save(buffer, format="PNG")
+        stored = default_storage.save("scheduled_uploads/test_bomb.png", ContentFile(buffer.getvalue()))
+        try:
+            with self.assertRaises(MetaPermanentError):
+                prepare_instagram_media_url(f"https://public.example.com/media/{stored}")
+        finally:
+            default_storage.delete(stored)
+
+
 class PublishingTaskTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -525,13 +573,16 @@ class PublishingServiceTests(TestCase):
         quota = patch("publishing.services.MetaClient.check_ig_publishing_limit", return_value={"quota_remaining": 1})
         quota.start()
         self.addCleanup(quota.stop)
+        user = get_user_model().objects.create_user(username="service-owner")
         self.account = ConnectedAccount.objects.create(
+            user=user,
             platform=FACEBOOK,
             page_id="123",
             page_name="FB Page",
             access_token="token",
         )
         self.ig_account = ConnectedAccount.objects.create(
+            user=user,
             platform=INSTAGRAM,
             page_id="17890001",
             page_name="IG Page",

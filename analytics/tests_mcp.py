@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 from unittest import skipUnless
@@ -26,7 +27,9 @@ from publishing.models import ScheduledPost
 @skipUnless(MCP_IMPORT_OK, "Optional MCP dependencies are not installed in this environment.")
 class MCPServerHelpersTests(TestCase):
     def setUp(self):
+        self.user = get_user_model().objects.create_user(username="mcp-owner", password="pass12345")
         self.fb_account = ConnectedAccount.objects.create(
+            user=self.user,
             platform="facebook",
             page_id="fb-page-1",
             page_name="Test FB Page",
@@ -34,6 +37,7 @@ class MCPServerHelpersTests(TestCase):
             access_token="token-fb",
         )
         self.ig_account = ConnectedAccount.objects.create(
+            user=self.user,
             platform="instagram",
             page_id="ig-user-1",
             page_name="Test IG Page",
@@ -184,7 +188,11 @@ class MCPServerHelpersTests(TestCase):
         self.assertTrue(any(row["metric"] == "Total Followers" for row in comparison["comparison_rows"]))
 
     def test_today_daily_heavy_status_counts_completed_accounts(self):
-        now = timezone.now()
+        # Midday in the beat timezone, so "1 hour ago" can't fall on the previous local day.
+        from zoneinfo import ZoneInfo
+        from django.conf import settings
+
+        now = timezone.now().astimezone(ZoneInfo(settings.CELERY_TIMEZONE)).replace(hour=12, minute=0)
         metadata = {
             "collection_mode": DAILY_HEAVY_COLLECTION_MODE,
             "collection_source": "celery_beat",
@@ -255,3 +263,11 @@ class MCPServerHelpersTests(TestCase):
         self.assertEqual(status["overdue_pending"], 1)
         self.assertEqual(status["stuck_processing"], 1)
         self.assertEqual(len(status["failed_posts"]), 1)
+
+
+@skipUnless(MCP_IMPORT_OK, "Optional MCP dependencies are not installed in this environment.")
+class MCPRedisRedactionTests(TestCase):
+    def test_redis_url_password_is_redacted(self):
+        from mcp_servers.redis_celery_server import _redact_redis_url
+
+        self.assertEqual(_redact_redis_url("redis://:s3cret@cache.example:6380/2"), "redis://cache.example:6380/2")

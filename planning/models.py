@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.utils.text import slugify
@@ -28,7 +30,8 @@ class ContentTag(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name)[:90]
+            # Non-Latin names (e.g. Hindi) slugify to "" with ASCII-only slugify.
+            self.slug = slugify(self.name, allow_unicode=True)[:90] or uuid.uuid4().hex[:12]
         super().save(*args, **kwargs)
 
     def __str__(self):

@@ -8,6 +8,10 @@ def extend_active_trials(apps, schema_editor):
 
     Only touches Trial plan rows that are still active; expired rows are left as-is.
     No-op on a fresh/empty database (e.g. tests).
+
+    Note: this assumes every active Trial row was created under the old 1-day policy.
+    A trial started by 3-day code before this migration ran also gets +2 (5 days total).
+    Already applied in production; left unchanged on purpose.
     """
     UserProfile = apps.get_model("accounts", "UserProfile")
     for profile in UserProfile.objects.filter(

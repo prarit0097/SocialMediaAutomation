@@ -17,6 +17,7 @@ urlpatterns = [
     path("profile-data/", views.profile_data, name="profile_data"),
     path("subscription/create-order/", views.subscription_create_order, name="subscription_create_order"),
     path("subscription/verify-payment/", views.subscription_verify_payment, name="subscription_verify_payment"),
+    path("razorpay/webhook/", views.razorpay_webhook, name="razorpay_webhook"),
     path("public-url-status/", views.public_url_status, name="public_url_status"),
     path("token-health-status/", views.token_health_status, name="token_health_status"),
 ]

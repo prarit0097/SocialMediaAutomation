@@ -186,28 +186,27 @@ def meta_callback(request: HttpRequest) -> HttpResponse:
     state = request.GET.get("state")
     state_data = cache.get(f"meta_oauth_state:{state}") if state else None
 
-    if not code or not state or not state_data:
+    # delete() returning True makes the state single-use even if two callbacks race.
+    if not code or not state or not state_data or not cache.delete(f"meta_oauth_state:{state}"):
         return JsonResponse({"error": "Invalid OAuth callback parameters"}, status=400)
 
     redirect_uri = settings.META_REDIRECT_URI
-    cache.delete(f"meta_oauth_state:{state}")
     user_id = state_data.get("user_id") if isinstance(state_data, dict) else None
     if not user_id or int(user_id) != int(request.user.id):
         return JsonResponse({"error": "OAuth callback does not match the current session"}, status=403)
 
     client = MetaClient()
-    token_data = client.exchange_code_for_token(code, redirect_uri=redirect_uri)
     # Exchange the short-lived (~1h) user token for a long-lived (~60d) one. Page access
     # tokens derived from a short-lived user token also expire in ~1h, which silently
-    # breaks scheduled publishing run later; long-lived page tokens do not. Fall back to
-    # the short-lived token if the exchange call fails.
-    user_access_token = token_data.get("access_token")
+    # breaks scheduled publishing later, so a failed upgrade fails the connect.
     try:
-        long_lived = client.exchange_user_token_for_long_lived(user_access_token)
-        if long_lived.get("access_token"):
-            user_access_token = long_lived["access_token"]
-    except Exception as exc:  # noqa: BLE001 - best-effort upgrade; fall back to short-lived
-        logger.warning("long-lived token exchange failed user_id=%s error=%s", request.user.id, exc)
+        token_data = client.exchange_code_for_token(code, redirect_uri=redirect_uri)
+        user_access_token = None
+        if token_data.get("access_token"):
+            user_access_token = client.exchange_user_token_for_long_lived(token_data["access_token"]).get("access_token")
+    except MetaAPIError as exc:
+        logger.warning("Meta token exchange failed user_id=%s error=%s", request.user.id, type(exc).__name__)
+        user_access_token = None
 
     if not user_access_token:
         return JsonResponse({"error": "Meta did not return an access token. Reconnect to try again."}, status=502)

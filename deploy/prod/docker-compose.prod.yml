@@ -1,5 +1,19 @@
 name: postzyo
 
+# Cap container logs so a chatty worker cannot fill the VPS disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+# Web/workers/beat wait for healthy Postgres + Redis instead of crash-looping on boot.
+x-app-depends-on: &app-depends-on
+  db:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+
 services:
   web:
     build:
@@ -8,16 +22,15 @@ services:
     # --max-requests recycles workers to release accumulated RSS (OOM mitigation).
     # --timeout 310 sits just above nginx proxy_read_timeout (300s) so slow-but-legit
     # insight refreshes complete instead of being SIGKILLed mid-request at 120s.
-    command: gunicorn social_automation.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 2 --timeout 310 --max-requests 800 --max-requests-jitter 200
+    command: gunicorn social_automation.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 2 --timeout 310 --max-requests 800 --max-requests-jitter 200 --worker-tmp-dir /dev/shm
     env_file:
       - ../../.env
     volumes:
       - static_volume:/app/staticfiles
       - media_volume:/app/media
-    depends_on:
-      - db
-      - redis
+    depends_on: *app-depends-on
     restart: unless-stopped
+    logging: *default-logging
 
   worker:
     build:
@@ -28,10 +41,11 @@ services:
       - ../../.env
     volumes:
       - media_volume:/app/media
-    depends_on:
-      - db
-      - redis
+    depends_on: *app-depends-on
+    # Let in-flight tasks (hard time limit 600s) finish on stop/redeploy.
+    stop_grace_period: 11m
     restart: unless-stopped
+    logging: *default-logging
 
   worker-insights:
     build:
@@ -42,10 +56,11 @@ services:
       - ../../.env
     volumes:
       - media_volume:/app/media
-    depends_on:
-      - db
-      - redis
+    depends_on: *app-depends-on
+    # Let in-flight tasks (hard time limit 600s) finish on stop/redeploy.
+    stop_grace_period: 11m
     restart: unless-stopped
+    logging: *default-logging
 
   worker-legacy:
     profiles: [legacy-drain]
@@ -57,9 +72,8 @@ services:
       - ../../.env
     volumes:
       - media_volume:/app/media
-    depends_on:
-      - db
-      - redis
+    depends_on: *app-depends-on
+    logging: *default-logging
 
   beat:
     build:
@@ -68,10 +82,11 @@ services:
     command: celery -A social_automation beat -l info
     env_file:
       - ../../.env
-    depends_on:
-      - db
-      - redis
+    depends_on: *app-depends-on
+    # Beat exits quickly; the grace period just matches the workers for uniform stops.
+    stop_grace_period: 11m
     restart: unless-stopped
+    logging: *default-logging
 
   db:
     image: postgres:16
@@ -81,14 +96,32 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
+    logging: *default-logging
 
   redis:
     image: redis:7
-    command: redis-server --appendonly yes --save 60 1000
+    # maxmemory + volatile-lru: only keys WITH a TTL are evictable (Django cache/sessions,
+    # rate-limit counters, Celery results). Celery queue lists, unacked hashes and kombu
+    # bindings have no TTL, so the broker is never evicted; if memory fills with them,
+    # writes fail loudly instead of Redis being OOM-killed. Cost: under pressure, old
+    # sessions may be evicted (users re-login).
+    command: redis-server --appendonly yes --save 60 1000 --maxmemory 512mb --maxmemory-policy volatile-lru
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     restart: unless-stopped
+    logging: *default-logging
 
   nginx:
     image: nginx:1.27
@@ -101,6 +134,7 @@ services:
     depends_on:
       - web
     restart: unless-stopped
+    logging: *default-logging
 
 volumes:
   postgres_data:

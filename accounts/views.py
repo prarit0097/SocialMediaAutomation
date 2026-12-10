@@ -2,6 +2,8 @@ from urllib.parse import urlencode
 import secrets
 
 import requests
+from django.core.exceptions import NON_FIELD_ERRORS
+from django.forms.utils import ErrorDict
 from django.conf import settings
 from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.views import LoginView
@@ -42,30 +44,39 @@ class AdminLoginView(LoginView):
         context["google_signup_ready"] = _google_signup_ready()
         return context
 
+    def _attempted_username(self) -> str:
+        return str(self.request.POST.get("username") or "")
+
     def post(self, request, *args, **kwargs):
-        # Brute-force lockout: too many failed attempts from one IP within the window.
-        if is_login_locked(request):
-            form = self.get_form()
-            form.add_error(
-                None,
-                "Too many failed login attempts. Please wait a few minutes and try again.",
+        # Brute-force lockout: too many failed attempts from one IP or for one username.
+        if is_login_locked(request, self._attempted_username()):
+            # Unbound form: a bound one would run authenticate() and leak whether the password was right.
+            form = self.form_class(request, initial={"username": self._attempted_username()})
+            form._errors = ErrorDict(
+                {
+                    NON_FIELD_ERRORS: form.error_class(
+                        ["Too many failed login attempts. Please wait a few minutes and try again."],
+                        error_class="nonfield",
+                    )
+                }
             )
             return self.render_to_response(self.get_context_data(form=form))
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
-        reset_login_failures(self.request)
+        reset_login_failures(self.request, self._attempted_username())
         response = super().form_valid(form)
         _set_persistent_session(self.request)
         queue_pixel_event(self.request, "Login", {"method": "password"}, custom=True)
         return response
 
     def form_invalid(self, form):
-        note_login_failure(self.request)
+        note_login_failure(self.request, self._attempted_username())
         return super().form_invalid(form)
 
     def get_success_url(self):
-        return reverse(_post_login_redirect_name(self.request.user))
+        # Honor a safe ?next= (LoginView validates host/scheme); otherwise the usual landing.
+        return self.get_redirect_url() or reverse(_post_login_redirect_name(self.request.user))
 
 
 def landing_page(request):
@@ -378,6 +389,38 @@ def _set_persistent_session(request) -> None:
     request.session.modified = True
 
 
+# ?error= carries a code, never free text, so the page can't be used to show arbitrary messages.
+SIGNUP_ERROR_MESSAGES = {
+    "not_configured": "Google signup is not configured",
+    "missing_code": "Google signup failed: missing code or state",
+    "invalid_state": "Google signup failed: invalid or expired state",
+    "token_error": "Google signup failed: token exchange error",
+    "token_rejected": "Google signup failed: token exchange rejected",
+    "missing_token": "Google signup failed: missing access token",
+    "profile_unavailable": "Google signup failed: unable to load profile",
+    "profile_unreadable": "Google signup failed: unable to read profile",
+    "unverified_email": "Google signup requires a verified email",
+    "admin_account": "This is an admin account. Please sign in with your password.",
+    "retry": "Google signup failed: please try again",
+}
+
+
+def _signup_error_message(raw: str) -> str:
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    if raw in SIGNUP_ERROR_MESSAGES:
+        return SIGNUP_ERROR_MESSAGES[raw]
+    # Links issued before codes carried the message text itself; show it only if it is one of ours.
+    if raw in SIGNUP_ERROR_MESSAGES.values():
+        return raw
+    return SIGNUP_ERROR_MESSAGES["retry"]
+
+
+def _signup_error_redirect(code: str):
+    return redirect(f"/signup/?{urlencode({'error': code})}")
+
+
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect(_post_login_redirect_name(request.user))
@@ -387,7 +430,7 @@ def signup_view(request):
         "accounts/signup.html",
         {
             "google_signup_ready": _google_signup_ready(),
-            "error": (request.GET.get("error") or "").strip(),
+            "error": _signup_error_message(request.GET.get("error")),
         },
     )
 
@@ -398,7 +441,7 @@ def google_signup_start(request):
 
     cfg = _google_signup_config()
     if not (cfg["client_id"] and cfg["client_secret"] and cfg["redirect_uri"]):
-        return redirect("/signup/?error=Google+signup+is+not+configured")
+        return _signup_error_redirect("not_configured")
 
     state = secrets.token_urlsafe(24)
     request.session["google_oauth_state"] = state
@@ -425,7 +468,7 @@ def google_signup_callback(request):
     code = (request.GET.get("code") or "").strip()
     state = (request.GET.get("state") or "").strip()
     if not code or not state:
-        return redirect("/signup/?error=Google+signup+failed%3A+missing+code+or+state")
+        return _signup_error_redirect("missing_code")
 
     cache_key = f"google_oauth_state:{state}"
     cached_state = cache.get(cache_key)
@@ -434,11 +477,11 @@ def google_signup_callback(request):
     request.session.pop("google_oauth_state", None)
     request.session.modified = True
     if not cached_state or session_state != state:
-        return redirect("/signup/?error=Google+signup+failed%3A+invalid+or+expired+state")
+        return _signup_error_redirect("invalid_state")
 
     cfg = _google_signup_config()
     if not (cfg["client_id"] and cfg["client_secret"] and cfg["redirect_uri"]):
-        return redirect("/signup/?error=Google+signup+is+not+configured")
+        return _signup_error_redirect("not_configured")
 
     try:
         token_response = requests.post(
@@ -453,15 +496,15 @@ def google_signup_callback(request):
             timeout=20,
         )
     except requests.RequestException:
-        return redirect("/signup/?error=Google+signup+failed%3A+token+exchange+error")
+        return _signup_error_redirect("token_error")
 
     if token_response.status_code >= 400:
-        return redirect("/signup/?error=Google+signup+failed%3A+token+exchange+rejected")
+        return _signup_error_redirect("token_rejected")
 
     token_payload = token_response.json() if token_response.content else {}
     access_token = (token_payload.get("access_token") or "").strip()
     if not access_token:
-        return redirect("/signup/?error=Google+signup+failed%3A+missing+access+token")
+        return _signup_error_redirect("missing_token")
 
     try:
         userinfo_response = requests.get(
@@ -470,16 +513,16 @@ def google_signup_callback(request):
             timeout=20,
         )
     except requests.RequestException:
-        return redirect("/signup/?error=Google+signup+failed%3A+unable+to+load+profile")
+        return _signup_error_redirect("profile_unavailable")
 
     if userinfo_response.status_code >= 400:
-        return redirect("/signup/?error=Google+signup+failed%3A+unable+to+read+profile")
+        return _signup_error_redirect("profile_unreadable")
 
     profile = userinfo_response.json() if userinfo_response.content else {}
     email = str(profile.get("email") or "").strip().lower()
     email_verified = bool(profile.get("email_verified"))
     if not email or not email_verified:
-        return redirect("/signup/?error=Google+signup+requires+a+verified+email")
+        return _signup_error_redirect("unverified_email")
 
     from django.db.models import Q
 
@@ -491,9 +534,7 @@ def google_signup_callback(request):
     # auth.User.email is NOT unique, so check EVERY match (not just .first()) — the guard
     # must not depend on row ordering. Regular operator Google login stays supported.
     if any(u.is_staff or u.is_superuser for u in matches):
-        return redirect(
-            "/signup/?error=This+is+an+admin+account.+Please+sign+in+with+your+password."
-        )
+        return _signup_error_redirect("admin_account")
     user = next((u for u in matches if u.email and u.email.lower() == email.lower()), None) or (matches[0] if matches else None)
     first_name = str(profile.get("given_name") or "").strip()
     last_name = str(profile.get("family_name") or "").strip()
@@ -503,7 +544,7 @@ def google_signup_callback(request):
         from django.db import IntegrityError, transaction
 
         username = email
-        if user_model.objects.filter(username=username).exists():
+        if len(username) > 150 or user_model.objects.filter(username=username).exists():
             username = _build_unique_username_from_email(email)
         try:
             with transaction.atomic():
@@ -516,9 +557,9 @@ def google_signup_callback(request):
             user = (user_model.objects.filter(email__iexact=email).first()
                     or user_model.objects.filter(username=email).first())
             if user is None:
-                return redirect("/signup/?error=Google+signup+failed%3A+please+try+again")
+                return _signup_error_redirect("retry")
             if user.is_staff or user.is_superuser:
-                return redirect("/signup/?error=This+is+an+admin+account.+Please+sign+in+with+your+password.")
+                return _signup_error_redirect("admin_account")
             is_new_user = False
     if not is_new_user:
         changed = False
