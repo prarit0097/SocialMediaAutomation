@@ -335,7 +335,7 @@ Important runtime meaning:
 - AI advice is generated from available snapshot/post data; missing metrics are marked as unavailable
 - operator focus text is treated as untrusted preference input and sanitized/truncated before prompt assembly
 - AI generation (AI Insights report + AI content planner) is provider-configurable via `.env`:
-  - `AI_PROVIDER=openai` (default) uses `OPENAI_API_KEY` + `OPENAI_MODEL`
+  - `AI_PROVIDER=openai` (default) uses `OPENAI_API_KEY` + `OPENAI_MODEL` (production runs `gpt-6.1-terra` at its default medium reasoning effort); OpenAI requests send `max_completion_tokens` and no `temperature`, because reasoning models reject `max_tokens` and non-default temperatures
   - `AI_PROVIDER=openrouter` routes the same OpenAI-compatible call through OpenRouter using `OPENROUTER_API_KEY` + `OPENROUTER_MODEL` (e.g. `deepseek/deepseek-chat` and other DeepSeek slugs); base URLs are overridable via `OPENAI_BASE_URL` / `OPENROUTER_BASE_URL`
   - the AI Insights response reports the actual active model
 
