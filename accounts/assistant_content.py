@@ -12,8 +12,16 @@ class Topic(NamedTuple):
     route: str = "help"
 
 
-MONTHLY = SUBSCRIPTION_PLAN_CONFIG["monthly"]["price_label"]
-YEARLY = SUBSCRIPTION_PLAN_CONFIG["yearly"]["price_label"]
+# Placeholders filled at answer time so owner-panel price changes show up live.
+MONTHLY = "{monthly_price}"
+YEARLY = "{yearly_price}"
+
+
+def fill_prices(answer: str) -> str:
+    return answer.replace(MONTHLY, SUBSCRIPTION_PLAN_CONFIG["monthly"]["price_label"]).replace(
+        YEARLY, SUBSCRIPTION_PLAN_CONFIG["yearly"]["price_label"]
+    )
+
 
 TOPICS = (
     Topic("what is postzyo|product overview|social media scheduling tool|postzyo features|what does this app do",

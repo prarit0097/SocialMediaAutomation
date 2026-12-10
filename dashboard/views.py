@@ -242,14 +242,20 @@ def _subscription_page_payload(user) -> dict:
     normalized_plan = (profile.subscription_plan or "").strip().lower()
     normalized_status = (profile.subscription_status or "").strip().lower()
     is_active = normalized_status == "active"
+    from control.access import LIFETIME, full_access_end
+
+    access_end = full_access_end(user)
     return {
+        "full_access": access_end is not None,
+        "full_access_lifetime": access_end == LIFETIME,
+        "full_access_until": access_end if access_end not in (None, LIFETIME) else None,
         "razorpay_key_id": str(getattr(settings, "RAZORPAY_KEY_ID", "") or "").strip(),
         "currency": str(getattr(settings, "RAZORPAY_CURRENCY", "INR") or "INR").strip().upper(),
         "plans": SUBSCRIPTION_PLAN_CONFIG,
         "current_plan": profile.subscription_plan,
         "current_status": profile.subscription_status,
         "current_expiry": profile.subscription_expires_on.isoformat() if profile.subscription_expires_on else None,
-        "is_locked": profile.subscription_status != UserProfile.SUBSCRIPTION_STATUS_ACTIVE,
+        "is_locked": access_end is None and profile.subscription_status != UserProfile.SUBSCRIPTION_STATUS_ACTIVE,
         "is_monthly_active": is_active and normalized_plan == "monthly",
         "is_yearly_active": is_active and normalized_plan == "yearly",
         "feature_groups": [

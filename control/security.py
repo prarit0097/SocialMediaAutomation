@@ -25,7 +25,7 @@ from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse
 
-from core.throttle import client_ip
+from core.throttle import _atomic_hit, client_ip
 
 from .models import AuditLog
 
@@ -33,6 +33,9 @@ logger = logging.getLogger("control")
 
 SESSION_KEY = "control_panel"
 PENDING_KEY = "control_pending"
+# An AuditLog row with this action and target=<owner email> ends every older panel session of that owner.
+# The newest such row id is the owner's session "generation" (durable, append-only, no extra table).
+SIGNOUT_ALL_ACTION = "security.signout_all"
 
 
 def owner_emails() -> set[str]:
@@ -70,6 +73,13 @@ def audit(request, action: str, target: str = "", *, success: bool = True, email
         logger.exception("control audit write failed for %s", action)
 
 
+def audit_server(action: str, target: str = "", *, success: bool = True, **details) -> AuditLog:
+    """Audit an action taken on the server (management command), with actor "server"."""
+    return AuditLog.objects.create(
+        actor_email="server", action=action[:80], target=str(target)[:255], details=details, success=success
+    )
+
+
 def alert_owners(subject: str, body: str) -> None:
     """Best-effort email to every owner (e.g. on each successful panel sign-in)."""
     if not getattr(settings, "CONTROL_LOGIN_ALERTS", True):
@@ -82,17 +92,28 @@ def alert_owners(subject: str, body: str) -> None:
 
 # ---- rate limiting / lockout -------------------------------------------------
 
+def fail_key_ip(ip: str) -> str:
+    return f"control_fail_ip:{ip}"
+
+
+def fail_key_email(email: str) -> str:
+    return f"control_fail_email:{str(email).strip().lower()}"
+
+
 def _fail_keys(request, email: str = "") -> list[str]:
-    keys = [f"control_fail_ip:{client_ip(request)}"]
+    keys = [fail_key_ip(client_ip(request))]
     if email:
-        keys.append(f"control_fail_email:{email.lower()}")
+        keys.append(fail_key_email(email))
     return keys
 
 
+def _limit() -> int:
+    return int(getattr(settings, "CONTROL_MAX_FAILURES", 5))
+
+
 def is_locked(request, email: str = "") -> bool:
-    limit = int(getattr(settings, "CONTROL_MAX_FAILURES", 5))
     try:
-        return any(int(cache.get(k, 0) or 0) >= limit for k in _fail_keys(request, email))
+        return any(int(cache.get(k, 0) or 0) >= _limit() for k in _fail_keys(request, email))
     except Exception:  # noqa: BLE001
         # Fail CLOSED here (unlike the public site): the panel is owner-only.
         return True
@@ -101,11 +122,21 @@ def is_locked(request, email: str = "") -> bool:
 def note_failure(request, email: str = "") -> None:
     window = int(getattr(settings, "CONTROL_LOCKOUT_SECONDS", 1800))
     for key in _fail_keys(request, email):
-        try:
-            cache.add(key, 0, timeout=window)
-            cache.incr(key)
-        except Exception:  # noqa: BLE001
-            pass
+        _atomic_hit(key, window)
+
+
+def consume_attempt(request, email: str = "") -> bool:
+    """Count a code attempt BEFORE checking it; False once over the limit (or the cache is down).
+
+    Counting first means a burst of parallel guesses can't all slip in under the limit.
+    Call reset_failures() after a correct code.
+    """
+    window = int(getattr(settings, "CONTROL_LOCKOUT_SECONDS", 1800))
+    for key in _fail_keys(request, email):
+        hits = _atomic_hit(key, window)
+        if hits is None or hits > _limit():
+            return False
+    return True
 
 
 def reset_failures(request, email: str = "") -> None:
@@ -115,7 +146,49 @@ def reset_failures(request, email: str = "") -> None:
         pass
 
 
+def list_lockouts(extra_ips=()) -> list[dict]:
+    """Current failure counters for the owner emails and for IPs seen failing in the lockout window.
+
+    shortcut: cache keys can't be listed portably, so IPs come from recent failed audit rows (+ extra_ips).
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    window = int(getattr(settings, "CONTROL_LOCKOUT_SECONDS", 1800))
+    since = timezone.now() - timedelta(seconds=window)
+    ips = set(AuditLog.objects.filter(success=False, at__gte=since).exclude(ip="").values_list("ip", flat=True))
+    ips.update(ip for ip in extra_ips if ip)
+    rows = [("email", e, fail_key_email(e)) for e in sorted(owner_emails())]
+    rows += [("ip", ip, fail_key_ip(ip)) for ip in sorted(ips)]
+    out = []
+    for kind, value, key in rows:
+        try:
+            count = int(cache.get(key, 0) or 0)
+        except Exception:  # noqa: BLE001
+            count = 0
+        if count:
+            out.append({"kind": kind, "value": value, "count": count, "locked": count >= _limit()})
+    return out
+
+
+def clear_lockout(kind: str, value: str) -> bool:
+    key = {"email": fail_key_email, "ip": fail_key_ip}.get(kind)
+    if not key or not value:
+        return False
+    cache.delete(key(value))
+    return True
+
+
 # ---- panel session -----------------------------------------------------------
+
+def session_generation(email: str) -> int:
+    return (
+        AuditLog.objects.filter(action=SIGNOUT_ALL_ACTION, target=str(email).lower())
+        .order_by("-id").values_list("id", flat=True).first()
+        or 0
+    )
+
 
 def start_session(request, email: str) -> None:
     request.session.cycle_key()  # new session id on privilege change (anti-fixation)
@@ -128,12 +201,27 @@ def start_session(request, email: str) -> None:
         "stepup_at": now,
         "ua": _ua_hash(request),
         "ip": client_ip(request),
+        "gen": session_generation(email),
     }
 
 
 def end_session(request) -> None:
     request.session.pop(SESSION_KEY, None)
     request.session.pop(PENDING_KEY, None)
+    request.session.pop("control_reenroll", None)
+    request.session.pop("control_stepup_next", None)
+
+
+def signout_everywhere(request, email: str, *, keep_current: bool = True) -> None:
+    """End every panel session of this owner (all browsers); optionally keep the caller's."""
+    row = AuditLog.objects.create(
+        actor_email=email, action=SIGNOUT_ALL_ACTION, target=email.lower(),
+        ip=client_ip(request)[:64], user_agent=str(request.META.get("HTTP_USER_AGENT", ""))[:255],
+    )
+    data = request.session.get(SESSION_KEY)
+    if keep_current and isinstance(data, dict):
+        data["gen"] = row.id
+        request.session[SESSION_KEY] = data
 
 
 def _valid_panel(request):
@@ -151,6 +239,8 @@ def _valid_panel(request):
         return None
     if now - int(data.get("started", 0)) > int(getattr(settings, "CONTROL_MAX_SESSION_SECONDS", 28800)):
         return None
+    if int(data.get("gen", 0) or 0) != session_generation(data["email"]):
+        return None  # "sign out everywhere" (or a server-side authenticator reset) ended this session
     return data
 
 
@@ -179,6 +269,10 @@ def _panel_headers(response):
     response["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     response["X-Frame-Options"] = "DENY"
     response["Referrer-Policy"] = "no-referrer"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cross-Origin-Opener-Policy"] = "same-origin"
+    response["Cross-Origin-Resource-Policy"] = "same-origin"
+    response["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
     response["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; "
         "script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "

@@ -1,0 +1,101 @@
+{% extends "control/base.html" %}
+{% block title %}Free access{% endblock %}
+{% block page_title %}Free access{% endblock %}
+{% block content %}
+<section class="ctl-card">
+  <h2>Give the full plan free</h2>
+  <p class="ctl-muted">Works for people who have not signed up yet: access starts when they sign in with this email. If the email already has an active grant, the latest end date wins. You may be asked for your Authenticator code first; then submit again.</p>
+  <form method="post" action="{% url 'control:grants_create' %}" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="ctl-alert ctl-alert-error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="ctl-grid">
+      <div>
+        <label class="ctl-label" for="id_email">Email</label>
+        <input class="ctl-input" type="email" name="email" id="id_email" required maxlength="254" value="{{ form.email.value|default:'' }}" autocomplete="off">
+        {% for e in form.email.errors %}<p class="ctl-badge ctl-badge-danger">{{ e }}</p>{% endfor %}
+      </div>
+      <div>
+        <label class="ctl-label" for="id_amount">How long</label>
+        <input class="ctl-input" type="number" min="1" name="amount" id="id_amount" value="{{ form.amount.value|default:'' }}">
+        {% for e in form.amount.errors %}<p class="ctl-badge ctl-badge-danger">{{ e }}</p>{% endfor %}
+      </div>
+      <div>
+        <label class="ctl-label" for="id_unit">Unit</label>
+        <select class="ctl-select" name="unit" id="id_unit">
+          {% for value, label in form.fields.unit.choices %}<option value="{{ value }}"{% if form.unit.value == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <p class="ctl-muted">Lifetime ignores "How long".</p>
+      </div>
+      <div>
+        <label class="ctl-label" for="id_mode">If they already have access</label>
+        <select class="ctl-select" name="mode" id="id_mode">
+          {% for value, label in form.fields.mode.choices %}<option value="{{ value }}"{% if form.mode.value == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <label class="ctl-label" for="id_note">Note (optional, only you see it)</label>
+    <input class="ctl-input" type="text" name="note" id="id_note" maxlength="255" value="{{ form.note.value|default:'' }}">
+    <p><button class="ctl-btn ctl-btn-primary" type="submit">Give free access</button></p>
+  </form>
+</section>
+
+<section class="ctl-card">
+  <form method="get" class="ctl-toolbar" action="{% url 'control:grants' %}">
+    <input class="ctl-input" style="max-width:320px" type="search" name="q" value="{{ q }}" placeholder="Search email or note" aria-label="Search email or note">
+    <select class="ctl-select" style="max-width:160px" name="status" aria-label="Show">
+      {% for s in statuses %}<option value="{{ s }}"{% if s == show %} selected{% endif %}>{{ s|title }}</option>{% endfor %}
+    </select>
+    <button class="ctl-btn" type="submit">Filter</button>
+  </form>
+
+  <table class="ctl-table">
+    <thead><tr><th>Email</th><th>Access</th><th>Status</th><th>Account</th><th>Note</th><th>Given</th><th></th></tr></thead>
+    <tbody>
+      {% for o in owners %}
+        <tr>
+          <td>{{ o.email }}</td>
+          <td>Owner (lifetime)</td>
+          <td><span class="ctl-badge ctl-badge-ok">Active</span></td>
+          <td>{% if o.has_account %}Signed up{% else %}<span class="ctl-muted">Not yet</span>{% endif %}</td>
+          <td class="ctl-muted">Always on; set in server settings</td>
+          <td></td>
+          <td></td>
+        </tr>
+      {% endfor %}
+      {% for g in grants %}
+        <tr>
+          <td>{{ g.email }}</td>
+          <td>{% if g.expires_on %}Until {{ g.expires_on|date:"M d, Y" }}{% else %}Lifetime{% endif %}</td>
+          <td>
+            {% if g.state == "active" %}<span class="ctl-badge ctl-badge-ok">Active</span>
+            {% elif g.state == "expired" %}<span class="ctl-badge ctl-badge-warn">Expired</span>
+            {% else %}<span class="ctl-badge ctl-badge-danger">Revoked</span><br><span class="ctl-muted">{{ g.revoked_at|date:"M d, Y" }} by {{ g.revoked_by }}</span>{% endif %}
+          </td>
+          <td>{% if g.has_account %}Signed up{% else %}<span class="ctl-muted">Not yet</span>{% endif %}</td>
+          <td>{{ g.note }}</td>
+          <td><span class="ctl-muted">{{ g.created_at|date:"M d, Y" }}<br>{{ g.created_by }}</span></td>
+          <td>
+            {% if g.state != "revoked" %}
+              <form method="post" action="{% url 'control:grants_revoke' g.pk %}">
+                {% csrf_token %}
+                <label class="ctl-muted"><input type="checkbox" name="confirm" value="yes" required> Confirm</label>
+                <button class="ctl-btn ctl-btn-danger" type="submit">Revoke</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        {% if not owners %}<tr><td colspan="7" class="ctl-muted">No grants here.</td></tr>{% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if page.has_other_pages %}
+    <p class="ctl-toolbar">
+      {% if page.has_previous %}<a class="ctl-btn" href="?{{ query }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span class="ctl-muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="ctl-btn" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </p>
+  {% endif %}
+</section>
+{% endblock %}

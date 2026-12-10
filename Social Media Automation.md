@@ -32,6 +32,36 @@ A full audit (security, auth, billing, Meta publishing, Celery, analytics, front
 - Deploy: `deploy/prod/backup.sh` (DB + media backup) now runs before every update, and `update_on_vps.sh` rolls web and workers back to the previous commit if the update or the post-deploy health check fails.
 - New migrations: `dashboard 0002` (order amount, currency, refunded time) and `integrations 0009` (`ConnectedAccount.user` is now required).
 
+## Owner Control Panel
+
+Postzyo has one private, owner-only control panel (Django app `control/`) that runs the whole app from the browser. The stock Django `/admin/` is switched off (`DJANGO_ADMIN_ENABLED=False`); the panel replaces it. Server-side setup, recovery and `.env` options are in [the control panel runbook](docs/control-panel-operations.md).
+
+Who can open it: only the owner Google accounts listed in the server setting `CONTROL_OWNER_EMAILS`. That list lives in `.env` / settings only, cannot be edited from the panel, and is checked again on every request. Those owner accounts also always have lifetime full access to the paid app.
+
+Security layers, outermost first:
+- An unguessable URL prefix (set in `.env`, or derived from `SECRET_KEY`; print it with `manage.py control_url`). Every other path answers 404. An optional IP allowlist (`CONTROL_IP_ALLOWLIST`) returns 404 to any other IP.
+- Google sign-in through the app's existing Google OAuth redirect URI, with a verified email, nonce and a fresh Google re-authentication.
+- The server-side owner email allowlist.
+- An authenticator-app code (TOTP, replay-protected) on every sign-in, with 10 single-use backup codes. The first sign-in enrolls the authenticator.
+- Lockout after repeated failures per IP and per email; it fails closed if the cache is down.
+- A short panel session (15 minutes idle, 8 hours total) bound to the browser, with a new session id on sign-in.
+- Step-up: any change needs an authenticator code entered within the last few minutes.
+- An audit log of every sign-in attempt and every change (secret values are never logged), and an email alert to both owners on each sign-in.
+- no-store, noindex, frame-deny and a strict Content-Security-Policy on every panel page.
+
+What the panel controls:
+- Settings and keys (in progress): every runtime setting, API keys included. Secrets are stored encrypted (Fernet), shown only masked, and a panel value overrides `.env`; resetting it falls back to `.env`. Bootstrap values (`SECRET_KEY`, `FERNET_KEY(S)`, `DATABASE_URL`, `REDIS_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `CONTROL_*`) stay `.env`-only and are shown read-only.
+- Free access grants (in progress): give any email (signed up or not) the full paid plan for a number of days, months or years, or for life, and revoke it. A grant gives app access only, never panel access.
+- Dashboard with key numbers: users and new signups, paid, trial and expired plans, free grants, revenue (month and total), posts today, healthy and broken connected accounts, with a signups/revenue chart.
+- Users, orders and payments, and leads from the public site, with CSV export. Money records (orders, payments) are read-only in the panel.
+- Pages and maintenance (in progress): switch public pages on or off, maintenance mode, the new-signups switch, and a site-wide announcement banner.
+- Page text: about 190 editable text keys across the landing, pricing, help, login/signup and footer areas, including SEO titles and descriptions. Text is plain (no HTML); `{placeholder}` values such as prices are filled in by the app.
+- Legal pages and the blog: edit legal page text, and edit, hide, create or delete blog guides.
+- Operations: connected social accounts (resync or deactivate), the scheduled posts queue (retry or cancel), and system health (database, Redis queues, Celery workers, publishing pipeline, app version, recent backups).
+- Security page (authenticator status and re-enrollment, new backup codes, recent sign-ins, sign out everywhere else) and a searchable audit log.
+
+Recovery is done from the server, not the web: `manage.py control_reset_totp <email>` for a lost phone and `manage.py control_unlock` for a lockout.
+
 ## Core Outcomes
 - Connect and refresh Facebook Pages and linked Instagram accounts through Meta OAuth.
 - Store connected account metadata and encrypted page access tokens.
@@ -137,7 +167,7 @@ What it does:
   - `payment.captured` / `order.paid`: activates the plan if the browser callback never arrived (tab closed, network drop). Idempotent with the browser verify path.
   - `refund.processed` (full refunds only) and `payment.dispute.lost`: marks the order refunded and takes back the unused part of that order's term (counted from when it was paid), never going below yesterday. Partial refunds are ignored.
   - Configure it in the Razorpay dashboard with these events and put the same secret in the VPS `.env`.
-- `SubscriptionOrder` rows are visible read-only in Django admin for support
+- `SubscriptionOrder` rows are visible in the owner control panel (Orders & payments); Django admin is off by default
 - redirects the user back into the app after successful payment verification
 - when Monthly plan is active, only the monthly button is disabled (yearly upgrade allowed)
 - when Yearly plan is active, both monthly + yearly buttons are disabled until expiry
@@ -1006,7 +1036,7 @@ Memory / OOM protection:
 ## Security Hardening (auth, payment, abuse)
 Added after a focused security audit. All controls are additive and behavior-preserving by default.
 
-- Login brute-force lockout: the password login view (and `/admin/login/`, which now goes through the same view) blocks an IP after `LOGIN_FAILURE_LIMIT` (default `10`) failed attempts, and a username after `LOGIN_USER_FAILURE_LIMIT` (default `50`) failed attempts from any IP, within `LOGIN_FAILURE_WINDOW_SECONDS` (default `900`). While locked the password is not checked at all. The username limit is kept high so a stranger cannot cheaply lock a known account out. It fails open on cache errors so real users are never wrongly locked out.
+- Login brute-force lockout: the password login view (and `/admin/login/` when `DJANGO_ADMIN_ENABLED=True`, which goes through the same view) blocks an IP after `LOGIN_FAILURE_LIMIT` (default `10`) failed attempts, and a username after `LOGIN_USER_FAILURE_LIMIT` (default `50`) failed attempts from any IP, within `LOGIN_FAILURE_WINDOW_SECONDS` (default `900`). While locked the password is not checked at all. The username limit is kept high so a stranger cannot cheaply lock a known account out. It fails open on cache errors so real users are never wrongly locked out.
 - Staff users and `/admin/` paths are never sent to the subscription paywall. Saving a `UserProfile` (e.g. a manual admin extension) clears the cached subscription state immediately.
 - Login honours a safe `?next=` redirect. The signup page only shows fixed error messages, never text taken from the URL.
 - Google OAuth account-takeover guard: Google email-matching login now refuses to sign into an existing **staff/superuser** account (those would unlock admin + runtime Meta-credential management). Regular operator accounts logging in via Google remains a supported flow; only privileged accounts must use their password.

@@ -1,0 +1,41 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% if maintenance %}Back soon{% else %}Temporarily unavailable{% endif %} · Postzyo</title>
+  <link rel="icon" type="image/png" href="{% static 'postzyo-favicon.png' %}">
+  <style>
+    :root { --bg:#f6f0e7; --card:#fffdf8; --ink:#152230; --muted:#4f6172; --navy:#173548; --line:rgba(56,78,92,.18); --amber:#9d5526; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
+           background:radial-gradient(circle at 15% 10%, #f4ebe0 0, transparent 45%), radial-gradient(circle at 85% 90%, #dbe7dd 0, transparent 40%), var(--bg);
+           color:var(--ink); font:16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+    main { width:100%; max-width:520px; background:var(--card); border:1px solid var(--line); border-radius:22px;
+           padding:40px 32px; text-align:center; box-shadow:0 30px 70px rgba(13,24,33,.1); }
+    .brand { display:inline-flex; align-items:center; gap:10px; font-weight:700; font-size:18px; color:var(--navy); text-decoration:none; }
+    .brand img { width:40px; height:40px; border-radius:12px; }
+    h1 { font-size:26px; line-height:1.25; margin:28px 0 10px; color:var(--navy); }
+    p { margin:0 0 12px; color:var(--muted); }
+    .msg { color:var(--ink); white-space:pre-line; }
+    .when { display:inline-block; margin-top:8px; padding:6px 14px; border-radius:999px; background:#fff1db; color:#7a4f19; font-weight:600; font-size:14px; }
+    a.home { color:var(--amber); font-weight:600; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="brand" href="/"><img src="{% static 'dashboard/brand/postzyo-icon-optimized.png' %}" alt="" width="40" height="40"> Postzyo</a>
+    {% if maintenance %}
+      <h1>We're improving Postzyo</h1>
+      <p>Scheduled maintenance is in progress. Your posts and data are safe, and we'll be back shortly.</p>
+      {% if message %}<p class="msg">{{ message }}</p>{% endif %}
+      {% if until %}<p class="when">Expected back by {{ until|date:"j M Y, g:i A T" }}</p>{% endif %}
+    {% else %}
+      <h1>This section is temporarily unavailable</h1>
+      <p>We've paused this part of Postzyo for a short while. Please check back soon.</p>
+      <p><a class="home" href="/dashboard/">Back to your dashboard</a></p>
+    {% endif %}
+  </main>
+</body>
+</html>

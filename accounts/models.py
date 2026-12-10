@@ -167,7 +167,11 @@ def is_user_subscription_active(user_id) -> bool:
     if not user_id:
         return True
     try:
-        profile, _ = UserProfile.objects.get_or_create(user_id=user_id)
+        from control.access import has_full_access
+
+        profile, _ = UserProfile.objects.select_related("user").get_or_create(user_id=user_id)
+        if has_full_access(profile.user):
+            return True
         profile.refresh_subscription_state()
         return profile.subscription_status == UserProfile.SUBSCRIPTION_STATUS_ACTIVE
     except Exception:  # noqa: BLE001 - never block background work on a lookup error

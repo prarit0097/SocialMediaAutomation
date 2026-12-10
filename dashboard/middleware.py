@@ -5,6 +5,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 
 from accounts.models import UserProfile
+from control.access import has_full_access
 
 # Cache subscription state per user — avoids two DB queries on every request.
 _SUB_CACHE_PREFIX = "sub_profile"
@@ -24,6 +25,10 @@ class SubscriptionAccessMiddleware:
 
         # Staff run the service; never paywall them (the admin is their recovery path).
         if request.user.is_staff:
+            return self.get_response(request)
+
+        # Owners and complimentary grants (control panel) always have the full plan.
+        if has_full_access(request.user):
             return self.get_response(request)
 
         user_id = request.user.pk

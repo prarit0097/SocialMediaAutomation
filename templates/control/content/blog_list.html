@@ -1,0 +1,43 @@
+{% extends "control/base.html" %}
+{% block title %}Blog{% endblock %}
+{% block page_title %}Blog guides{% endblock %}
+{% block content %}
+<div class="ctl-toolbar">
+  <a class="ctl-btn ctl-btn-primary" href="{% url 'control:blog_new' %}">New guide</a>
+  <a class="ctl-btn ctl-btn-ghost" href="{% url 'blog_index' %}" target="_blank" rel="noopener">View blog</a>
+</div>
+<div class="ctl-card">
+  <table class="ctl-table">
+    <thead><tr><th>Guide</th><th>Published</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>
+            {% if row.hidden %}{{ row.article.title }}{% else %}<a href="{% url 'blog_article' slug=row.slug %}" target="_blank" rel="noopener">{{ row.article.title }}</a>{% endif %}
+            <br><small class="ctl-muted">{{ row.slug }}</small>
+          </td>
+          <td>{{ row.article.published }}</td>
+          <td>
+            {% if row.custom %}<span class="ctl-badge ctl-badge-ok">Panel</span>{% elif row.edited %}<span class="ctl-badge ctl-badge-warn">Edited</span>{% else %}<span class="ctl-badge">Built-in</span>{% endif %}
+            {% if row.hidden %}<span class="ctl-badge ctl-badge-danger">Hidden</span>{% endif %}
+          </td>
+          <td>
+            <a class="ctl-btn" href="{% url 'control:blog_edit' slug=row.slug %}">Edit</a>
+            <form method="post" action="{% url 'control:blog_action' slug=row.slug %}" style="display:inline">
+              {% csrf_token %}
+              {% if row.hidden %}<button class="ctl-btn" type="submit" name="action" value="unhide">Unhide</button>{% else %}<button class="ctl-btn" type="submit" name="action" value="hide">Hide</button>{% endif %}
+            </form>
+            {% if row.custom or row.edited %}
+            <form method="post" action="{% url 'control:blog_action' slug=row.slug %}" style="display:inline">
+              {% csrf_token %}
+              <label><input type="checkbox" name="confirm" value="yes"> confirm</label>
+              {% if row.custom %}<button class="ctl-btn ctl-btn-danger" type="submit" name="action" value="delete">Delete</button>{% else %}<button class="ctl-btn ctl-btn-danger" type="submit" name="action" value="reset">Reset to built-in</button>{% endif %}
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

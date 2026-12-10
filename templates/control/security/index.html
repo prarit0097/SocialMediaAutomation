@@ -1,0 +1,111 @@
+{% extends "control/base.html" %}
+{% block title %}Security{% endblock %}
+{% block page_title %}Security{% endblock %}
+{% block content %}
+<p class="ctl-muted">Every action on this page needs a fresh Authenticator code and is written to the audit log.</p>
+
+{% if reenroll %}
+<section class="ctl-card" id="reenroll" aria-labelledby="re-h">
+  <h2 id="re-h">Set up the new Authenticator</h2>
+  <ol class="ctl-steps">
+    <li>In your Authenticator app choose <em>Enter a setup key</em>.</li>
+    <li>Account: <strong>{{ request.control_email }}</strong>. Key: <code class="ctl-secret">{{ reenroll.secret }}</code> (time based).</li>
+    <li>Type the 6-digit code the NEW entry shows. Until you do, the old app keeps working.</li>
+  </ol>
+  <p class="ctl-muted"><a href="{{ reenroll.uri }}">Open in an authenticator app on this device</a></p>
+  {% if reenroll.error %}<div class="ctl-alert ctl-alert-error" role="alert">That code did not work. Check the phone's time and try again.</div>{% endif %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="reenroll_confirm">
+    <label class="ctl-label" for="re-code">Code from the new entry</label>
+    <input class="ctl-input ctl-code" id="re-code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="6">
+    <button class="ctl-btn ctl-btn-primary" type="submit">Replace Authenticator</button>
+  </form>
+</section>
+{% endif %}
+
+<div class="ctl-grid">
+  <section class="ctl-card" aria-labelledby="dev-h">
+    <h2 id="dev-h">Authenticator
+      {% if device.confirmed_at %}<span class="ctl-badge ctl-badge-ok">Active</span>{% else %}<span class="ctl-badge ctl-badge-danger">Not set up</span>{% endif %}</h2>
+    {% if device.confirmed_at %}<p class="ctl-muted">Set up {{ device.confirmed_at|date:"Y-m-d H:i" }}.</p>{% endif %}
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="reenroll_start">
+      <label class="ctl-label" for="cur-code">Code from your CURRENT Authenticator</label>
+      <input class="ctl-input ctl-code" id="cur-code" name="current_code" inputmode="numeric" autocomplete="one-time-code" required maxlength="6">
+      <p class="ctl-muted">Backup codes are not accepted here. Lost the phone? Run <code>manage.py control_reset_totp &lt;email&gt;</code> on the server.</p>
+      <button class="ctl-btn" type="submit">Move to a new phone</button>
+    </form>
+  </section>
+
+  <section class="ctl-card" aria-labelledby="bc-h">
+    <h2 id="bc-h">Backup codes
+      {% if codes_left > 2 %}<span class="ctl-badge ctl-badge-ok">{{ codes_left }} left</span>{% else %}<span class="ctl-badge ctl-badge-warn">{{ codes_left }} left</span>{% endif %}</h2>
+    <p class="ctl-muted">New codes replace all old ones and are shown once.</p>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="regen_codes">
+      <button class="ctl-btn ctl-btn-danger" type="submit">Generate new backup codes</button>
+    </form>
+  </section>
+
+  <section class="ctl-card" aria-labelledby="so-h">
+    <h2 id="so-h">Sessions</h2>
+    <p class="ctl-muted">Ends the panel session on every other browser, for {{ request.control_email }}.</p>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="signout_all">
+      <button class="ctl-btn ctl-btn-danger" type="submit">Sign out everywhere else</button>
+    </form>
+  </section>
+</div>
+
+<section class="ctl-card" aria-labelledby="lk-h">
+  <h2 id="lk-h">Lockouts</h2>
+  {% if lockouts %}
+  <table class="ctl-table">
+    <thead><tr><th scope="col">Type</th><th scope="col">Who</th><th scope="col">Failures</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
+    <tbody>
+    {% for row in lockouts %}
+      <tr>
+        <td>{{ row.kind }}</td><td>{{ row.value }}</td><td>{{ row.count }}</td>
+        <td>{% if row.locked %}<span class="ctl-badge ctl-badge-danger">Locked</span>{% else %}<span class="ctl-badge ctl-badge-warn">Counting</span>{% endif %}</td>
+        <td><form method="post">{% csrf_token %}
+          <input type="hidden" name="action" value="unlock"><input type="hidden" name="kind" value="{{ row.kind }}"><input type="hidden" name="value" value="{{ row.value }}">
+          <button class="ctl-btn" type="submit">Unlock</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="ctl-muted">No failure counters right now.</p>{% endif %}
+</section>
+
+<div class="ctl-grid">
+  <section class="ctl-card" aria-labelledby="si-h">
+    <h2 id="si-h">Your recent sign-ins</h2>
+    <table class="ctl-table">
+      <thead><tr><th scope="col">When</th><th scope="col">IP</th><th scope="col">Method</th><th scope="col">Browser</th></tr></thead>
+      <tbody>
+      {% for row in signins %}<tr><td>{{ row.at|date:"Y-m-d H:i" }}</td><td>{{ row.ip }}</td><td>{{ row.details.method|default:"code" }}</td><td>{{ row.user_agent|truncatechars:60 }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="ctl-muted">None yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="ctl-card" aria-labelledby="fa-h">
+    <h2 id="fa-h">Recent failed attempts</h2>
+    <table class="ctl-table">
+      <thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Email</th><th scope="col">IP</th><th scope="col">Reason</th></tr></thead>
+      <tbody>
+      {% for row in failures %}<tr><td>{{ row.at|date:"Y-m-d H:i" }}</td><td>{{ row.action }}</td><td>{{ row.actor_email }}</td><td>{{ row.ip }}</td><td>{{ row.details.reason|default:"" }}</td></tr>
+      {% empty %}<tr><td colspan="5" class="ctl-muted">None.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<section class="ctl-card" aria-labelledby="ef-h">
+  <h2 id="ef-h">Effective security settings</h2>
+  <p class="ctl-muted">Read-only. These are bootstrap values in the server's <code>.env</code> (<code>CONTROL_*</code>), so a stolen panel session can't weaken them.</p>
+  <table class="ctl-table"><tbody>
+  {% for label, value in effective %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

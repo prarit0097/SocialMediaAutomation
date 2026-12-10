@@ -7,6 +7,7 @@ from django.views.decorators.http import require_POST
 from core.throttle import is_ip_rate_limited
 
 from .assistant import answer_question
+from .assistant_content import fill_prices
 from .forms import HomepageFollowUpForm, HomepageQuestionForm
 from .models import HomepageLead
 
@@ -35,7 +36,7 @@ def ask(request):
     topic = answer_question(form.cleaned_data["question"])
     route = topic.route if topic else "help"
     return JsonResponse({
-        "answer": topic.answer if topic else
+        "answer": fill_prices(topic.answer) if topic else
             "I couldn’t find a clear answer. Try a specific Postzyo question or ask the team through Help.",
         "link": reverse(route),
         "link_label": LINK_LABELS[route],

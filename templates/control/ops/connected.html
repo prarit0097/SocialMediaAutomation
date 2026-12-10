@@ -1,0 +1,53 @@
+{% extends "control/base.html" %}
+{% block title %}Connected accounts{% endblock %}
+{% block page_title %}Connected accounts{% endblock %}
+{% block content %}
+<form method="get" class="ctl-toolbar" role="search">
+  <label class="ctl-muted" for="f-q">Search</label>
+  <input id="f-q" class="ctl-input" style="max-width:260px" type="search" name="q" value="{{ q }}" placeholder="Owner email, page name or id">
+  <label class="ctl-muted" for="f-platform">Platform</label>
+  <select id="f-platform" class="ctl-select" style="max-width:160px" name="platform">
+    <option value="">All</option>
+    {% for key, label in platforms %}<option value="{{ key }}"{% if key == platform %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <label class="ctl-muted" for="f-health">Health</label>
+  <select id="f-health" class="ctl-select" style="max-width:140px" name="health">
+    <option value="">All</option>
+    <option value="healthy"{% if health == "healthy" %} selected{% endif %}>Healthy</option>
+    <option value="broken"{% if health == "broken" %} selected{% endif %}>Broken</option>
+  </select>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Filter</button>
+</form>
+
+<div class="ctl-card">
+{% if page.object_list %}
+  <table class="ctl-table">
+    <thead><tr><th>Owner</th><th>Account</th><th>Platform</th><th>Token health</th><th>Token expires</th><th>Last sync</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for a in page %}
+      <tr>
+        <td>{{ a.user.email }}</td>
+        <td>{{ a.page_name }}<br><span class="ctl-muted">{{ a.page_id }}</span></td>
+        <td>{{ a.get_platform_display }}</td>
+        <td>{% if a.health.is_sync_stale %}<span class="ctl-badge ctl-badge-danger" title="{{ a.health.sync_state_reason }}">{{ a.health.sync_state|cut:"_"|capfirst }}</span>{% else %}<span class="ctl-badge ctl-badge-ok">Healthy</span>{% endif %}</td>
+        <td>{{ a.token_expires_at|date:"j M Y H:i"|default:"No expiry" }}</td>
+        <td>{{ a.updated_at|date:"j M Y H:i" }}</td>
+        <td>
+          <form method="post" action="{% url 'control:connected_resync' a.pk %}">{% csrf_token %}<button class="ctl-btn" type="submit">Resync tokens</button></form>
+          {% if a.is_active %}
+          <form method="post" action="{% url 'control:connected_deactivate' a.pk %}">{% csrf_token %}
+            <label class="ctl-muted"><input type="checkbox" name="confirm" value="yes" required> confirm</label>
+            <button class="ctl-btn ctl-btn-danger" type="submit">Deactivate</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% include "control/ops/_pager.html" %}
+{% else %}
+  <p class="ctl-muted">No connected accounts match.</p>
+{% endif %}
+</div>
+{% endblock %}

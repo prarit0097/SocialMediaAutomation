@@ -1,0 +1,14 @@
+<p>
+  <label class="ctl-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {% if field.field.widget.input_type == "select" %}
+    <select class="ctl-select" name="{{ field.html_name }}" id="{{ field.id_for_label }}">
+      {% for value, label in field.field.choices %}<option value="{{ value }}"{% if value == field.value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  {% elif field.field.widget.attrs.rows %}
+    <textarea class="ctl-textarea" name="{{ field.html_name }}" id="{{ field.id_for_label }}" rows="{{ field.field.widget.attrs.rows }}">{{ field.value|default_if_none:"" }}</textarea>
+  {% else %}
+    <input class="ctl-input" type="text" name="{{ field.html_name }}" id="{{ field.id_for_label }}" value="{{ field.value|default_if_none:"" }}">
+  {% endif %}
+  {% if field.help_text %}<small class="ctl-muted">{{ field.help_text }}</small>{% endif %}
+  {% for error in field.errors %}<span class="ctl-alert ctl-alert-error" role="alert">{{ error }}</span>{% endfor %}
+</p>

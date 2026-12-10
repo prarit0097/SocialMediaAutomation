@@ -1,0 +1,43 @@
+{% extends "control/base.html" %}
+{% block title %}Page text{% endblock %}
+{% block page_title %}Page text{% endblock %}
+{% block content %}
+<section class="ctl-card">
+  <p class="ctl-muted">Change any text on the public pages. Text is shown exactly as typed (no HTML); new lines become line breaks.
+    Placeholders such as <code>{trial_days}</code> shown in the default text are filled in automatically.
+    Saving an empty box or pressing Reset brings back the default. {{ overridden }} of {{ total }} texts are changed.
+    You may be asked for your Authenticator code first; then save again.</p>
+  <div class="ctl-toolbar">
+    {% for g in groups %}
+      <a class="ctl-btn{% if g.active %} ctl-btn-primary{% endif %}" href="?page={{ g.id }}">{{ g.label }} ({{ g.count }})</a>
+    {% endfor %}
+  </div>
+  <form method="get" class="ctl-toolbar" action="{% url 'control:texts' %}">
+    <input class="ctl-input" style="max-width:360px" type="search" name="q" value="{{ q }}" placeholder="Search all page text" aria-label="Search all page text">
+    <button class="ctl-btn" type="submit">Search</button>
+    {% if page_url %}<span class="ctl-spacer"></span><a class="ctl-btn" href="{{ page_url }}" target="_blank" rel="noopener">View page</a>{% endif %}
+  </form>
+</section>
+
+{% for r in rows %}
+<section class="ctl-card" id="t-{{ r.key }}">
+  <p><code>{{ r.key }}</code> {% if r.row %}<span class="ctl-badge ctl-badge-warn">Changed</span> <span class="ctl-muted">by {{ r.row.updated_by|default:"?" }}, {{ r.row.updated_at|date:"Y-m-d H:i" }}</span>{% else %}<span class="ctl-badge">Default</span>{% endif %}</p>
+  <p class="ctl-label">Default text</p>
+  <p class="ctl-muted" style="white-space:pre-line">{{ r.default }}</p>
+  <form method="post" action="{% url 'control:texts_save' %}">
+    {% csrf_token %}
+    <input type="hidden" name="key" value="{{ r.key }}">
+    <input type="hidden" name="page" value="{{ group }}">
+    <input type="hidden" name="q" value="{{ q }}">
+    <label class="ctl-label" for="v-{{ forloop.counter }}">Text shown on the site</label>
+    <textarea class="ctl-textarea" id="v-{{ forloop.counter }}" name="value" rows="{% if r.default|length > 120 %}4{% else %}2{% endif %}" maxlength="{{ max_len }}" placeholder="{{ r.default }}">{{ r.value }}</textarea>
+    <p>
+      <button class="ctl-btn ctl-btn-primary" type="submit" name="action" value="save">Save</button>
+      {% if r.row %}<button class="ctl-btn ctl-btn-danger" type="submit" name="action" value="reset">Reset to default</button>{% endif %}
+    </p>
+  </form>
+</section>
+{% empty %}
+<section class="ctl-card"><p class="ctl-muted">No texts match.</p></section>
+{% endfor %}
+{% endblock %}

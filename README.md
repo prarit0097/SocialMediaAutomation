@@ -16,6 +16,7 @@ Read the [Postzyo engineering overview](https://praritsidana.com/projects/postzy
 - Insights API with snapshot caching and refresh throttling
 - Single-admin auth using Django sessions
 - Encrypted token storage at rest using Fernet-backed model field
+- Owner-only control panel (Google sign-in + authenticator code) for settings, keys, users, grants, pages and operations; the stock `/admin/` is off. See [docs/control-panel-operations.md](docs/control-panel-operations.md)
 
 ## Stack
 - Django 5.2 LTS
@@ -243,6 +244,7 @@ nginx -t && systemctl reload nginx || cp /root/postzyo.conf.bak /etc/nginx/sites
 ## 10) Notes
 - For production, complete Meta App Review for required permissions.
 - Keep `DEBUG=False` and strong secrets in production.
+- Owner control panel: print its URL with `python manage.py control_url`; setup, recovery and `.env` options are in [docs/control-panel-operations.md](docs/control-panel-operations.md).
 
 ## 11) Codex MCP helpers
 This repo now includes project-local MCP launchers and custom monitoring servers under `mcp_servers/`.

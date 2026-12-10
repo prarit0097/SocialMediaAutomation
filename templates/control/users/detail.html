@@ -1,0 +1,107 @@
+{% extends "control/base.html" %}
+{% block title %}{{ u.email|default:u.username }}{% endblock %}
+{% block page_title %}{{ u.email|default:u.username }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'control:users' %}">&larr; All users</a></p>
+<div class="ctl-grid">
+  <section class="ctl-card">
+    <h2>Profile</h2>
+    <p>Name: {{ profile.resolved_first_name }} {{ profile.resolved_last_name }}</p>
+    <p>Username: {{ u.username }}</p>
+    <p>Joined: {{ u.date_joined|date:"d M Y H:i" }} · Last login: {{ u.last_login|date:"d M Y H:i"|default:"Never" }}</p>
+    <p>Login: {% if u.is_active %}<span class="ctl-badge ctl-badge-ok">Active</span>{% else %}<span class="ctl-badge ctl-badge-danger">Disabled</span>{% endif %}
+      {% if is_owner %}<span class="ctl-badge ctl-badge-warn">Owner</span>{% endif %}
+      {% if u.is_staff %}<span class="ctl-badge ctl-badge-warn">Staff</span>{% endif %}</p>
+  </section>
+  <section class="ctl-card">
+    <h2>Subscription</h2>
+    <p>Plan: <strong>{{ profile.subscription_plan }}</strong> · {{ profile.get_subscription_status_display }} · expires {{ profile.subscription_expires_on|date:"d M Y" }}</p>
+    {% if full_access %}<p><span class="ctl-badge ctl-badge-ok">Free full access (grant/owner)</span></p>{% endif %}
+    <form method="post" action="{% url 'control:users_action' u.pk %}" class="ctl-toolbar">
+      {% csrf_token %}<input type="hidden" name="action" value="set_plan">
+      <label class="ctl-label" for="plan">Plan</label>
+      <select class="ctl-select" id="plan" name="plan">{% for p in plans %}<option value="{{ p }}"{% if p == profile.subscription_plan %} selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+      <label class="ctl-label" for="expires_on">Expires on</label>
+      <input class="ctl-input" type="date" id="expires_on" name="expires_on" value="{{ profile.subscription_expires_on|date:'Y-m-d' }}" required>
+      <button class="ctl-btn ctl-btn-primary" type="submit">Save plan</button>
+    </form>
+    <form method="post" action="{% url 'control:users_action' u.pk %}" class="ctl-toolbar">
+      {% csrf_token %}<input type="hidden" name="action" value="extend">
+      <label class="ctl-label" for="days">Extend by days</label>
+      <input class="ctl-input" type="number" id="days" name="days" min="1" max="3650" value="30" required>
+      <button class="ctl-btn" type="submit">Extend</button>
+    </form>
+  </section>
+</div>
+
+<section class="ctl-card">
+  <h2>Orders</h2>
+  <table class="ctl-table">
+    <thead><tr><th>Order</th><th>Plan</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for o in orders %}
+      <tr><td><a href="{% url 'control:orders_detail' o.pk %}">{{ o.order_id }}</a></td><td>{{ o.plan_key }} / {{ o.billing_cycle }}</td><td>{{ o.price_label|default:o.amount_paise }}</td>
+        <td>{{ o.get_status_display }}{% if o.refunded_at %} <span class="ctl-badge ctl-badge-danger">Refunded</span>{% endif %}</td><td>{{ o.created_at|date:"d M Y H:i" }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="ctl-muted">No orders.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="ctl-card">
+  <h2>Connected accounts ({{ accounts|length }})</h2>
+  <table class="ctl-table">
+    <thead><tr><th>Platform</th><th>Name</th><th>Status</th><th>Token expires</th></tr></thead>
+    <tbody>
+    {% for a in accounts %}
+      <tr><td>{{ a.get_platform_display }}</td><td>{{ a.page_name }}</td><td>{% if a.is_active %}<span class="ctl-badge ctl-badge-ok">Active</span>{% else %}<span class="ctl-badge ctl-badge-warn">Inactive</span>{% endif %}</td><td>{{ a.token_expires_at|date:"d M Y"|default:"-" }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="ctl-muted">None connected.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="ctl-card">
+  <h2>Recent posts ({{ posts_count }} total)</h2>
+  <table class="ctl-table">
+    <thead><tr><th>Scheduled for</th><th>Platform</th><th>Account</th><th>Status</th><th>Message</th></tr></thead>
+    <tbody>
+    {% for p in posts %}
+      <tr><td>{{ p.scheduled_for|date:"d M Y H:i" }}</td><td>{{ p.get_platform_display }}</td><td>{{ p.account.page_name }}</td><td>{{ p.get_status_display }}</td><td>{{ p.message|default:""|truncatechars:80 }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="ctl-muted">No posts.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="ctl-card">
+  <h2>Free access grants for this email</h2>
+  <table class="ctl-table">
+    <thead><tr><th>Expires</th><th>Note</th><th>Created</th><th>State</th></tr></thead>
+    <tbody>
+    {% for g in grants %}
+      <tr><td>{{ g.expires_on|date:"d M Y"|default:"Lifetime" }}</td><td>{{ g.note }}</td><td>{{ g.created_at|date:"d M Y" }} by {{ g.created_by }}</td><td>{% if g.revoked_at %}<span class="ctl-badge ctl-badge-danger">Revoked</span>{% else %}<span class="ctl-badge ctl-badge-ok">Live</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="ctl-muted">No grants.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="ctl-card">
+  <h2>Account actions</h2>
+  <div class="ctl-toolbar">
+    <form method="post" action="{% url 'control:users_action' u.pk %}">{% csrf_token %}
+      {% if u.is_active %}<input type="hidden" name="action" value="deactivate"><button class="ctl-btn ctl-btn-danger" type="submit"{% if is_owner %} disabled{% endif %}>Disable login</button>
+      {% else %}<input type="hidden" name="action" value="reactivate"><button class="ctl-btn ctl-btn-primary" type="submit">Enable login</button>{% endif %}
+    </form>
+    <form method="post" action="{% url 'control:users_action' u.pk %}">{% csrf_token %}
+      <input type="hidden" name="action" value="signout"><button class="ctl-btn" type="submit">Sign out everywhere</button>
+    </form>
+  </div>
+  <p class="ctl-muted">Sign out everywhere also clears any password on the account; customers sign in with Google.</p>
+  {% if not is_owner and not u.is_staff and not u.is_superuser %}
+  <form method="post" action="{% url 'control:users_action' u.pk %}" class="ctl-toolbar">
+    {% csrf_token %}<input type="hidden" name="action" value="delete">
+    <label class="ctl-label" for="confirm_email">Type <strong>{{ u.email }}</strong> to delete this account and all its data permanently</label>
+    <input class="ctl-input" id="confirm_email" name="confirm_email" autocomplete="off" required>
+    <button class="ctl-btn ctl-btn-danger" type="submit">Delete account</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

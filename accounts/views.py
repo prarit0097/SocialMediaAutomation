@@ -28,6 +28,10 @@ from .subscriptions import SUBSCRIPTION_PLAN_CONFIG
 
 
 def _post_login_redirect_name(user) -> str:
+    from control.access import has_full_access
+
+    if has_full_access(user):
+        return "dashboard:home"
     profile, _ = UserProfile.objects.get_or_create(user=user)
     profile.refresh_subscription_state()
     if profile.subscription_status == UserProfile.SUBSCRIPTION_STATUS_ACTIVE:
@@ -97,7 +101,7 @@ def pricing_view(request):
     )
 
 
-def _legal_page_context(page_key: str) -> dict:
+def _legal_page_context(page_key: str, builtin: bool = False) -> dict:
     support_email = settings.HELP_SUPPORT_EMAIL
     pages = {
         "privacy_policy": {
@@ -254,6 +258,10 @@ def _legal_page_context(page_key: str) -> dict:
         },
     }
     context = pages[page_key]
+    if not builtin:
+        from .site_content import legal_override
+
+        context.update(legal_override(page_key))  # owner control panel edits, if any
     context["support_email"] = support_email
     return context
 
@@ -402,6 +410,7 @@ SIGNUP_ERROR_MESSAGES = {
     "unverified_email": "Google signup requires a verified email",
     "admin_account": "This is an admin account. Please sign in with your password.",
     "retry": "Google signup failed: please try again",
+    "signups_closed": "New signups are paused right now. Existing customers can still sign in.",
 }
 
 
@@ -546,6 +555,10 @@ def google_signup_callback(request):
     profile_picture_url = str(profile.get("picture") or "").strip()
     is_new_user = not user
     if is_new_user:
+        from control.site import signup_allowed
+
+        if not signup_allowed(email):
+            return _signup_error_redirect("signups_closed")
         from django.db import IntegrityError, transaction
 
         username = email

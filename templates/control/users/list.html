@@ -1,0 +1,43 @@
+{% extends "control/base.html" %}
+{% block title %}Users{% endblock %}
+{% block page_title %}Users{% endblock %}
+{% block content %}
+<form method="get" class="ctl-toolbar" role="search">
+  <label class="ctl-label" for="q">Search</label>
+  <input class="ctl-input" id="q" name="q" value="{{ q }}" placeholder="Email or name">
+  <label class="ctl-label" for="filter">Show</label>
+  <select class="ctl-select" id="filter" name="filter">
+    <option value="">All users</option>
+    <option value="paid"{% if flt == "paid" %} selected{% endif %}>Active paid plan</option>
+    <option value="trial"{% if flt == "trial" %} selected{% endif %}>On trial</option>
+    <option value="expired"{% if flt == "expired" %} selected{% endif %}>Expired</option>
+    <option value="complimentary"{% if flt == "complimentary" %} selected{% endif %}>Free access (grants)</option>
+    <option value="inactive"{% if flt == "inactive" %} selected{% endif %}>Login disabled</option>
+  </select>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Apply</button>
+  <a class="ctl-btn ctl-btn-ghost" href="?{% if qs_nopage %}{{ qs_nopage }}&amp;{% endif %}export=csv">Export CSV</a>
+</form>
+<div class="ctl-card">
+  <table class="ctl-table">
+    <thead><tr><th>Email</th><th>Name</th><th>Joined</th><th>Last login</th><th>Plan</th><th>Expires</th><th>Accounts</th><th>Posts</th><th>Login</th></tr></thead>
+    <tbody>
+    {% for u in page.object_list %}
+      <tr>
+        <td><a href="{% url 'control:users_detail' u.pk %}">{{ u.email|default:u.username }}</a>{% if u.full_access %} <span class="ctl-badge ctl-badge-ok">Free access</span>{% endif %}</td>
+        <td>{{ u.get_full_name }}</td>
+        <td>{{ u.date_joined|date:"d M Y" }}</td>
+        <td>{{ u.last_login|date:"d M Y H:i"|default:"Never" }}</td>
+        <td>{{ u.profile.subscription_plan|default:"-" }}</td>
+        <td>{% if u.profile.subscription_expires_on %}{% if u.profile.subscription_expires_on < today %}<span class="ctl-badge ctl-badge-danger">{{ u.profile.subscription_expires_on|date:"d M Y" }}</span>{% else %}{{ u.profile.subscription_expires_on|date:"d M Y" }}{% endif %}{% else %}-{% endif %}</td>
+        <td>{{ u.accounts_count }}</td>
+        <td>{{ u.posts_count }}</td>
+        <td>{% if u.is_active %}<span class="ctl-badge ctl-badge-ok">Active</span>{% else %}<span class="ctl-badge ctl-badge-danger">Disabled</span>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="9" class="ctl-muted">No users match.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "control/users/_pager.html" %}
+{% endblock %}

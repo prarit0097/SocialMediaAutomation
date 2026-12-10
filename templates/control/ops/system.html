@@ -1,0 +1,80 @@
+{% extends "control/base.html" %}
+{% block title %}System health{% endblock %}
+{% block page_title %}System health{% endblock %}
+{% block content %}
+<p class="ctl-muted">Checked {{ checked_at|date:"j M Y H:i:s" }}. Read-only. Reload the page to check again.</p>
+
+<section class="ctl-grid" aria-label="Summary">
+  <div class="ctl-card"><div class="ctl-stat-value">{% if redis.ok %}<span class="ctl-badge-ok">Up</span>{% else %}<span class="ctl-badge-danger">Down</span>{% endif %}</div><div class="ctl-stat-label">Redis</div></div>
+  <div class="ctl-card"><div class="ctl-stat-value">{% if celery.ok %}{{ celery.data.worker_count }}{% else %}<span class="ctl-badge-danger">?</span>{% endif %}</div><div class="ctl-stat-label">Celery workers answering</div></div>
+  <div class="ctl-card"><div class="ctl-stat-value">{% if meta_usage is None %}<span class="ctl-muted">n/a</span>{% else %}<span class="{% if meta_usage >= 80 %}ctl-badge-danger{% elif meta_usage >= 50 %}ctl-badge-warn{% else %}ctl-badge-ok{% endif %}">{{ meta_usage|floatformat:0 }}%</span>{% endif %}</div><div class="ctl-stat-label">Meta app usage (peak)</div></div>
+  <div class="ctl-card"><div class="ctl-stat-value" style="font-size:18px">{{ ai_provider|default:"-" }} / {{ ai_model|default:"-" }}</div><div class="ctl-stat-label">AI provider / model</div></div>
+  <div class="ctl-card"><div class="ctl-stat-value" style="font-size:18px">{{ version }}</div><div class="ctl-stat-label">App version</div></div>
+</section>
+
+<div class="ctl-card">
+  <h2 class="ctl-stat-label">Redis</h2>
+  {% if redis.ok %}
+    <p>{{ redis.data.redis_url }} · {{ redis.data.dbsize }} keys</p>
+    {% if redis.data.keys %}
+    <table class="ctl-table"><thead><tr><th>Key</th><th>Type</th><th>Size</th></tr></thead><tbody>
+    {% for k in redis.data.keys %}<tr><td>{{ k.key }}</td><td>{{ k.type }}</td><td>{{ k.size|default_if_none:"-" }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+  {% else %}<p class="ctl-alert ctl-alert-error">Redis unavailable: {{ redis.error }}</p>{% endif %}
+</div>
+
+<div class="ctl-card">
+  <h2 class="ctl-stat-label">Celery workers</h2>
+  {% if celery.ok %}
+    {% if celery.data.reachable_workers %}
+    <table class="ctl-table"><thead><tr><th>Worker</th><th>Active</th><th>Reserved</th><th>Scheduled</th></tr></thead><tbody>
+    {% for w in celery.data.reachable_workers %}<tr><td>{{ w }}</td>
+      <td>{% for name, n in celery.data.active_task_counts.items %}{% if name == w %}{{ n }}{% endif %}{% endfor %}</td>
+      <td>{% for name, n in celery.data.reserved_task_counts.items %}{% if name == w %}{{ n }}{% endif %}{% endfor %}</td>
+      <td>{% for name, n in celery.data.scheduled_task_counts.items %}{% if name == w %}{{ n }}{% endif %}{% endfor %}</td></tr>{% endfor %}
+    </tbody></table>
+    {% else %}<p class="ctl-alert ctl-alert-error">No Celery worker answered.</p>{% endif %}
+  {% else %}<p class="ctl-alert ctl-alert-error">Celery unavailable: {{ celery.error }}</p>{% endif %}
+</div>
+
+<div class="ctl-card">
+  <h2 class="ctl-stat-label">Publishing pipeline</h2>
+  {% if pipeline.ok %}
+    <table class="ctl-table"><tbody>
+      <tr><th>Overdue waiting posts</th><td>{{ pipeline.data.overdue_pending }}</td></tr>
+      <tr><th>Stuck processing</th><td>{{ pipeline.data.stuck_processing }}</td></tr>
+      <tr><th>Outcome unknown over 24h</th><td>{{ pipeline.data.unresolved_over_24h }}</td></tr>
+      <tr><th>Published last 24h</th><td>{{ pipeline.data.published_last_24h }}</td></tr>
+      <tr><th>Due next 24h</th><td>{{ pipeline.data.upcoming_next_24h }}</td></tr>
+    </tbody></table>
+  {% else %}<p class="ctl-alert ctl-alert-error">Pipeline check failed: {{ pipeline.error }}</p>{% endif %}
+</div>
+
+<div class="ctl-card">
+  <h2 class="ctl-stat-label">Beat schedule</h2>
+  {% if beat %}
+  <table class="ctl-table"><thead><tr><th>Name</th><th>Task</th><th>Schedule</th></tr></thead><tbody>
+  {% for b in beat %}<tr><td>{{ b.name }}</td><td>{{ b.task }}</td><td>{{ b.schedule }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="ctl-muted">No periodic tasks configured.</p>{% endif %}
+</div>
+
+<div class="ctl-card">
+  <h2 class="ctl-stat-label">Database ({{ db.vendor }}{% if db.size_mb is not None %}, {{ db.size_mb }} MB{% endif %})</h2>
+  <table class="ctl-table"><tbody>
+  {% for label, n in db.counts %}<tr><th>{{ label }}</th><td>{{ n }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+
+<div class="ctl-card">
+  <h2 class="ctl-stat-label">Backups</h2>
+  {% if backups.files is None %}
+    <p class="ctl-muted">Backup folder {{ backups.folder }} is not visible to the app (backups run on the server host). Check it on the VPS.</p>
+  {% elif backups.files %}
+    <table class="ctl-table"><thead><tr><th>File</th><th>Size</th><th>When</th></tr></thead><tbody>
+    {% for f in backups.files %}<tr><td>{{ f.name }}</td><td>{{ f.size_mb }} MB</td><td>{{ f.at|date:"j M Y H:i" }}</td></tr>{% endfor %}
+    </tbody></table>
+  {% else %}<p class="ctl-alert ctl-alert-error">No backup files in {{ backups.folder }}.</p>{% endif %}
+</div>
+{% endblock %}

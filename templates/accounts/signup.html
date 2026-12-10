@@ -1,17 +1,18 @@
 {% extends 'base.html' %}
+{% load sitetext %}
 {% block content %}
 <section class="card compact login-card">
-  <p class="eyebrow">Start your free trial</p>
-  <h1>Sign up with Google</h1>
-  <p class="hero-copy">Create your Postzyo account with Google. Your 3-day free trial starts right away.</p>
+  <p class="eyebrow">{% sitetext "signup.eyebrow" %}Start your free trial{% endsitetext %}</p>
+  <h1>{% sitetext "signup.title" %}Sign up with Google{% endsitetext %}</h1>
+  <p class="hero-copy">{% sitetext "signup.intro" %}Create your Postzyo account with Google. Your 3-day free trial starts right away.{% endsitetext %}</p>
   {% if error %}
     <p class="form-note" style="color:#b43b2f;">{{ error }}</p>
   {% endif %}
   {% if google_signup_ready %}
-    <a class="btn" href="{% url 'google_signup_start' %}" data-pixel-event="Lead" data-pixel-custom-event="GoogleSignupStart" data-pixel-source="signup_page">Continue with Google</a>
+    <a class="btn" href="{% url 'google_signup_start' %}" data-pixel-event="Lead" data-pixel-custom-event="GoogleSignupStart" data-pixel-source="signup_page">{% sitetext "signup.google_button" %}Continue with Google{% endsitetext %}</a>
   {% else %}
-    <p class="form-note">Google sign-up is temporarily unavailable. Please try again later or contact support from the Help page.</p>
+    <p class="form-note">{% sitetext "signup.google_unavailable" %}Google sign-up is temporarily unavailable. Please try again later or contact support from the Help page.{% endsitetext %}</p>
   {% endif %}
-  <small class="form-note">Already have an account? <a href="{% url 'login' %}">Login</a></small>
+  <small class="form-note">{% sitetext "signup.have_account" %}Already have an account?{% endsitetext %} <a href="{% url 'login' %}">{% sitetext "signup.login_link" %}Login{% endsitetext %}</a></small>
 </section>
 {% endblock %}

@@ -1,0 +1,59 @@
+{% extends "control/base.html" %}
+{% block title %}{{ entry.label }}{% endblock %}
+{% block page_title %}{{ entry.label }}{% endblock %}
+{% block content %}
+<p><a class="ctl-btn ctl-btn-ghost ctl-btn-sm" href="{% url 'control:settings' %}">&larr; All settings</a></p>
+
+<section class="ctl-card">
+  <dl class="ctl-dl">
+    <dt>Key</dt><dd class="ctl-mono">{{ entry.key }}</dd>
+    <dt>Section</dt><dd>{{ entry.group }}</dd>
+    <dt>Current value</dt><dd class="ctl-mono">{{ current }}</dd>
+    <dt>.env value</dt><dd class="ctl-mono">{{ env }}</dd>
+    <dt>Source</dt><dd>{% if overridden %}<span class="ctl-badge ctl-badge-accent">Panel</span> <span class="ctl-muted">changed {{ overridden.updated_at|date:"Y-m-d H:i" }}{% if overridden.updated_by %} by {{ overridden.updated_by }}{% endif %}</span>{% else %}<span class="ctl-badge ctl-badge-neutral">.env</span>{% endif %}</dd>
+    <dt>Applies</dt><dd>{% if entry.live %}<span class="ctl-badge ctl-badge-ok">Live</span> on the next request or task{% else %}<span class="ctl-badge ctl-badge-warn">Needs restart</span> of the web app{% endif %}</dd>
+  </dl>
+  {% if entry.help %}<p class="ctl-muted">{{ entry.help }}</p>{% endif %}
+</section>
+
+<section class="ctl-card">
+  <h2 class="ctl-card-title">{% if entry.secret %}Set a new value{% else %}Change value{% endif %}</h2>
+  {% if error %}<div class="ctl-alert ctl-alert-error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    <label class="ctl-label" for="id_value">{{ entry.label }}</label>
+    {% if entry.secret %}
+      <input class="ctl-input" type="password" name="value" id="id_value" value="" autocomplete="new-password" spellcheck="false">
+      <p class="ctl-help ctl-muted">Write-only: the saved value is never shown again.</p>
+    {% elif entry.type == "bool" %}
+      <select class="ctl-select" name="value" id="id_value">
+        <option value="true"{% if form_value == "true" %} selected{% endif %}>On</option>
+        <option value="false"{% if form_value == "false" %} selected{% endif %}>Off</option>
+      </select>
+    {% elif entry.type == "choice" %}
+      <select class="ctl-select" name="value" id="id_value">
+        {% for c in entry.choices %}<option value="{{ c }}"{% if form_value == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    {% elif entry.type == "int" %}
+      <input class="ctl-input" type="number" name="value" id="id_value" value="{{ form_value }}" min="{{ entry.min }}"{% if entry.max is not None %} max="{{ entry.max }}"{% endif %}>
+    {% else %}
+      <input class="ctl-input" type="text" name="value" id="id_value" value="{{ form_value }}" maxlength="2000" autocomplete="off" spellcheck="false">
+      {% if entry.type == "int_list" or entry.type == "list" %}<p class="ctl-help ctl-muted">Separate values with commas.</p>{% endif %}
+    {% endif %}
+    <p class="ctl-form-actions"><button class="ctl-btn ctl-btn-primary" type="submit">Save</button></p>
+  </form>
+</section>
+
+{% if overridden %}
+<section class="ctl-card">
+  <h2 class="ctl-card-title">Reset</h2>
+  <p class="ctl-muted">Remove the panel value and go back to the <span class="ctl-mono">.env</span> value.</p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reset">
+    <button class="ctl-btn ctl-btn-danger" type="submit">Reset to .env value</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

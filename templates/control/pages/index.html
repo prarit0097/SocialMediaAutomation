@@ -1,0 +1,101 @@
+{% extends "control/base.html" %}
+{% block title %}Pages & maintenance{% endblock %}
+{% block page_title %}Pages & maintenance{% endblock %}
+{% block content %}
+<p class="ctl-muted">Every change here is live within a minute, needs a fresh Authenticator code, and is written to the audit log. The panel and the Google sign-in callback can never be switched off.</p>
+
+<div class="ctl-grid">
+  <section class="ctl-card" aria-labelledby="mt-h">
+    <h2 id="mt-h">Maintenance mode
+      {% if cfg.maintenance.on %}<span class="ctl-badge ctl-badge-danger">ON</span>{% else %}<span class="ctl-badge ctl-badge-ok">Off</span>{% endif %}</h2>
+    <p class="ctl-muted">Visitors and customers see a branded "back soon" page (HTTP 503). Payments webhook, Google callback and sign-in keep working; you (an owner, signed in here or in the app) still see the real site.</p>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="maintenance">
+      <label class="ctl-label"><input type="checkbox" name="on" value="1"{% if cfg.maintenance.on %} checked{% endif %}> Site is in maintenance</label>
+      <label class="ctl-label" for="mt-msg">Message (optional)</label>
+      <textarea class="ctl-textarea" id="mt-msg" name="message" rows="3" maxlength="1000">{{ cfg.maintenance.message }}</textarea>
+      <label class="ctl-label" for="mt-until">Expected back at (optional, site time)</label>
+      <input class="ctl-input" type="datetime-local" id="mt-until" name="until" value="{{ until_input }}">
+      <p><button class="ctl-btn {% if cfg.maintenance.on %}ctl-btn-primary{% else %}ctl-btn-danger{% endif %}" type="submit">Save maintenance</button></p>
+    </form>
+  </section>
+
+  <section class="ctl-card" aria-labelledby="su-h">
+    <h2 id="su-h">New signups
+      {% if cfg.signups_open %}<span class="ctl-badge ctl-badge-ok">Open</span>{% else %}<span class="ctl-badge ctl-badge-warn">Closed</span>{% endif %}</h2>
+    <p class="ctl-muted">When closed, Google sign-up refuses new accounts. Existing customers can still sign in.</p>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="signups">
+      {% if cfg.signups_open %}
+        <input type="hidden" name="open" value="0">
+        <button class="ctl-btn ctl-btn-danger" type="submit">Close signups</button>
+      {% else %}
+        <input type="hidden" name="open" value="1">
+        <button class="ctl-btn ctl-btn-primary" type="submit">Open signups</button>
+      {% endif %}
+    </form>
+  </section>
+</div>
+
+<section class="ctl-card" aria-labelledby="pg-h">
+  <h2 id="pg-h">Pages</h2>
+  <p class="ctl-muted">Ticked = live. A switched-off public page returns "not found"; a switched-off app section shows a "temporarily unavailable" page.</p>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="pages">
+    <table class="ctl-table">
+      <thead><tr><th scope="col">Live</th><th scope="col">Page</th><th scope="col">Area</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+      {% for row in public_pages %}{% include "control/pages/_row.html" %}{% endfor %}
+      {% for row in app_pages %}{% include "control/pages/_row.html" %}{% endfor %}
+      </tbody>
+    </table>
+    <p><button class="ctl-btn ctl-btn-primary" type="submit">Save pages</button></p>
+  </form>
+</section>
+
+<section class="ctl-card" aria-labelledby="bn-h">
+  <h2 id="bn-h">Announcement banner
+    {% if banner_live %}<span class="ctl-badge ctl-badge-ok">Showing now</span>{% elif cfg.banner.on %}<span class="ctl-badge ctl-badge-warn">Scheduled / outside window</span>{% else %}<span class="ctl-badge">Off</span>{% endif %}</h2>
+  {% if preview_banner %}
+    <p class="ctl-label">Preview (saved banner)</p>
+    {% with site_banner=preview_banner %}{% include "control/pages/_banner.html" %}{% endwith %}
+  {% endif %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="banner">
+    <label class="ctl-label"><input type="checkbox" name="on" value="1"{% if cfg.banner.on %} checked{% endif %}> Show the banner</label>
+    <label class="ctl-label" for="bn-text">Text</label>
+    <input class="ctl-input" id="bn-text" name="text" maxlength="500" value="{{ cfg.banner.text }}">
+    <div class="ctl-grid">
+      <div>
+        <label class="ctl-label" for="bn-style">Style</label>
+        <select class="ctl-select" id="bn-style" name="style">
+          {% for s in styles %}<option value="{{ s }}"{% if cfg.banner.style == s %} selected{% endif %}>{{ s|capfirst }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="ctl-label" for="bn-aud">Show on</label>
+        <select class="ctl-select" id="bn-aud" name="audience">
+          {% for a in audiences %}<option value="{{ a }}"{% if cfg.banner.audience == a %} selected{% endif %}>{% if a == "public" %}Public site{% elif a == "app" %}App (dashboard){% else %}Both{% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="ctl-label" for="bn-link">Link (optional, / or https://)</label>
+        <input class="ctl-input" id="bn-link" name="link" maxlength="500" value="{{ cfg.banner.link }}">
+      </div>
+      <div>
+        <label class="ctl-label" for="bn-lt">Link text</label>
+        <input class="ctl-input" id="bn-lt" name="link_text" maxlength="60" value="{{ cfg.banner.link_text }}" placeholder="Learn more">
+      </div>
+      <div>
+        <label class="ctl-label" for="bn-from">Active from (optional)</label>
+        <input class="ctl-input" type="datetime-local" id="bn-from" name="starts" value="{{ starts_input }}">
+      </div>
+      <div>
+        <label class="ctl-label" for="bn-until">Active until (optional)</label>
+        <input class="ctl-input" type="datetime-local" id="bn-until" name="ends" value="{{ ends_input }}">
+      </div>
+    </div>
+    <p><button class="ctl-btn ctl-btn-primary" type="submit">Save banner</button></p>
+  </form>
+</section>
+{% endblock %}

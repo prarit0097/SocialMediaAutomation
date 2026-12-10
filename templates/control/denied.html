@@ -1,6 +1,7 @@
 {% extends "control/auth_base.html" %}
 {% block title %}Access denied{% endblock %}
 {% block auth %}
+  <div class="ctl-auth-icon ctl-auth-icon-danger" aria-hidden="true"><svg class="ctl-icon"><use href="#i-lock"/></svg></div>
   <h1>Access denied</h1>
   <p class="ctl-muted">{{ message|default:"This account cannot open this page. The attempt was logged." }}</p>
 {% endblock %}

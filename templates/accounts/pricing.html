@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% load sitetext %}
 {% block content %}
 <section class="card">
   <div class="section-head">
     <div>
-      <h1>Postzyo plans and pricing</h1>
-      <p class="section-copy">Start with a {{ trial_days }}-day free trial. Choose monthly or annual billing when you’re ready to subscribe.</p>
+      <h1>{% sitetext "pricing.hero.title" %}Postzyo plans and pricing{% endsitetext %}</h1>
+      <p class="section-copy">{% sitetext "pricing.hero.intro" %}Start with a {{ trial_days }}-day free trial. Choose monthly or annual billing when you’re ready to subscribe.{% endsitetext %}</p>
     </div>
   </div>
   <div class="lp-pricing-grid">
@@ -13,28 +14,28 @@
       <h2>{{ plan.title }}</h2>
       <p>{{ plan.price_label }}</p>
       {% if plan.billing_cycle == 'monthly' %}
-      <p>Pay monthly for ongoing access to your Postzyo workspace.</p>
+      <p>{% sitetext "pricing.plans.monthly_text" %}Pay monthly for ongoing access to your Postzyo workspace.{% endsitetext %}</p>
       {% else %}
-      <p>Pay annually for the same workspace features in one yearly payment.</p>
+      <p>{% sitetext "pricing.plans.yearly_text" %}Pay annually for the same workspace features in one yearly payment.{% endsitetext %}</p>
       {% endif %}
     </article>
     {% endfor %}
   </div>
 </section>
 <section class="card">
-  <h2>What both plans include</h2>
+  <h2>{% sitetext "pricing.includes.title" %}What both plans include{% endsitetext %}</h2>
   <ul class="lp-check-list">
-    <li>Scheduling and publishing to connected Facebook Pages and linked Instagram business accounts</li>
-    <li>A content planner and publishing queue</li>
-    <li>Performance analytics and AI-powered content recommendations</li>
+    <li>{% sitetext "pricing.includes.item1" %}Scheduling and publishing to connected Facebook Pages and linked Instagram business accounts{% endsitetext %}</li>
+    <li>{% sitetext "pricing.includes.item2" %}A content planner and publishing queue{% endsitetext %}</li>
+    <li>{% sitetext "pricing.includes.item3" %}Performance analytics and AI-powered content recommendations{% endsitetext %}</li>
   </ul>
   <div class="lp-cta-row">
     {% if request.user.is_authenticated %}
-    <a class="btn" href="{% url 'dashboard:subscription' %}">Manage subscription</a>
+    <a class="btn" href="{% url 'dashboard:subscription' %}">{% sitetext "pricing.cta.manage" %}Manage subscription{% endsitetext %}</a>
     {% else %}
-    <a class="btn" href="{% url 'signup' %}">Start your free trial</a>
+    <a class="btn" href="{% url 'signup' %}">{% sitetext "pricing.cta.trial" %}Start your free trial{% endsitetext %}</a>
     {% endif %}
-    <a class="btn muted" href="{% url 'help' %}">Get help with billing</a>
+    <a class="btn muted" href="{% url 'help' %}">{% sitetext "pricing.cta.help" %}Get help with billing{% endsitetext %}</a>
   </div>
 </section>
 {% endblock %}

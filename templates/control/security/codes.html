@@ -1,0 +1,12 @@
+{% extends "control/base.html" %}
+{% block title %}Backup codes{% endblock %}
+{% block page_title %}Backup codes{% endblock %}
+{% block content %}
+<section class="ctl-card">
+  {% if reenrolled %}<div class="ctl-alert ctl-alert-success" role="status">Your new Authenticator is active. Other browsers were signed out.</div>{% endif %}
+  <h2>Save your new backup codes</h2>
+  <p class="ctl-muted">Each works once. The old codes no longer work. These will not be shown again.</p>
+  <ul class="ctl-codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+  <a class="ctl-btn ctl-btn-primary" href="{% url 'control:security' %}">I saved them</a>
+</section>
+{% endblock %}

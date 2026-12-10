@@ -1,10 +1,15 @@
 {% extends "control/base.html" %}
 {% block body_class %}ctl-auth{% endblock %}
 {% block shell %}
+<button class="ctl-btn ctl-btn-ghost ctl-btn-icon ctl-auth-theme" type="button" data-theme-toggle aria-label="Switch colour theme"><svg class="ctl-icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
 <main class="ctl-auth-wrap">
   <section class="ctl-auth-card">
-    <div class="ctl-brand"><span class="ctl-brand-mark" aria-hidden="true">P</span><span>Postzyo <strong>Control</strong></span></div>
+    <div class="ctl-brand">
+      <span class="ctl-brand-mark" aria-hidden="true"><svg class="ctl-icon" style="stroke-width:2.6"><use href="#i-logo"/></svg></span>
+      <span><span class="ctl-brand-name">Postzyo <strong>Control</strong></span><span class="ctl-brand-sub">Owner console</span></span>
+    </div>
     {% block auth %}{% endblock %}
   </section>
+  <p class="ctl-auth-foot"><svg class="ctl-icon" aria-hidden="true"><use href="#i-lock"/></svg>{% block auth_foot %}Two-step verified · Every attempt audited{% endblock %}</p>
 </main>
 {% endblock %}

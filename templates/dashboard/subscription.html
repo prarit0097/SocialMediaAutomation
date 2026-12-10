@@ -19,8 +19,16 @@
     </article>
     <article class="hero-stat">
       <span class="hero-stat-label">Current Access</span>
-      <strong>{{ subscription.current_plan }} | {{ subscription.current_status|title }}</strong>
-      <p>Expiry: {{ subscription.current_expiry|default:"-" }}</p>
+      {% if subscription.full_access_lifetime %}
+        <strong>Lifetime access</strong>
+        <p>Your account has the full plan for life. No payment needed.</p>
+      {% elif subscription.full_access %}
+        <strong>Complimentary access until {{ subscription.full_access_until|date:"M d, Y" }}</strong>
+        <p>Your account has the full plan free until then. No payment needed.</p>
+      {% else %}
+        <strong>{{ subscription.current_plan }} | {{ subscription.current_status|title }}</strong>
+        <p>Expiry: {{ subscription.current_expiry|default:"-" }}</p>
+      {% endif %}
     </article>
   </div>
 </section>
@@ -45,6 +53,11 @@
     </div>
   {% endif %}
 
+  {% if subscription.full_access %}
+    <div class="status-stack">
+      <p class="result-note">{% if subscription.full_access_lifetime %}You have lifetime access to the full plan.{% else %}You have complimentary access to the full plan until {{ subscription.full_access_until|date:"M d, Y" }}.{% endif %} No payment is needed.</p>
+    </div>
+  {% else %}
   <div class="subscription-plan-grid">
     <article class="subscription-plan-card">
       <p class="subscription-plan-tag">Most used</p>
@@ -84,6 +97,7 @@
       </button>
     </article>
   </div>
+  {% endif %}
 
   <p id="subscriptionResult" class="result-note"></p>
 

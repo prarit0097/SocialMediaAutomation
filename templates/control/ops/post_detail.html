@@ -1,0 +1,46 @@
+{% extends "control/base.html" %}
+{% block title %}Post #{{ post.pk }}{% endblock %}
+{% block page_title %}Post #{{ post.pk }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'control:posts' %}">Back to the posts queue</a></p>
+<div class="ctl-card">
+  <table class="ctl-table">
+    <tbody>
+      <tr><th>Status</th><td>{{ post.get_status_display }}{% if post.stage %} <span class="ctl-muted">({{ post.stage }})</span>{% endif %}</td></tr>
+      <tr><th>Owner</th><td>{{ post.owner.email|default:"-" }}</td></tr>
+      <tr><th>Account</th><td>{{ post.account.page_name }} ({{ post.get_platform_display }}){% if not post.account.is_active %} <span class="ctl-badge ctl-badge-danger">inactive</span>{% endif %}</td></tr>
+      <tr><th>Scheduled for</th><td>{{ post.scheduled_for|date:"j M Y H:i" }} <span class="ctl-muted">(user timezone {{ post.display_timezone }})</span></td></tr>
+      <tr><th>Next attempt</th><td>{{ post.next_attempt_at|date:"j M Y H:i"|default:"-" }}</td></tr>
+      <tr><th>Attempts</th><td>{{ post.attempt_count }}</td></tr>
+      <tr><th>Published</th><td>{{ post.published_at|date:"j M Y H:i"|default:"-" }}{% if post.external_post_id %} <span class="ctl-muted">id {{ post.external_post_id }}</span>{% endif %}</td></tr>
+      <tr><th>Blocked reason</th><td>{{ post.blocked_reason|default:"-" }}</td></tr>
+      <tr><th>Error</th><td>{{ post.error_message|default:"-"|linebreaksbr }}</td></tr>
+      <tr><th>Message</th><td>{{ post.message|default:"-"|linebreaksbr }}</td></tr>
+      <tr><th>Media</th><td>{% if post.media_url %}<a href="{{ post.media_url }}" rel="noopener noreferrer" target="_blank">{{ post.media_url|truncatechars:80 }}</a>{% else %}-{% endif %}</td></tr>
+      <tr><th>Created / updated</th><td>{{ post.created_at|date:"j M Y H:i" }} / {{ post.updated_at|date:"j M Y H:i" }}</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="ctl-card">
+  <div class="ctl-toolbar">
+    {% if can_retry %}
+      <form method="post" action="{% url 'control:posts_retry' post.pk %}">{% csrf_token %}<button class="ctl-btn ctl-btn-primary" type="submit">Retry this post</button></form>
+    {% endif %}
+    {% if can_cancel %}
+      <form method="post" action="{% url 'control:posts_cancel' post.pk %}">{% csrf_token %}<button class="ctl-btn ctl-btn-danger" type="submit">Cancel this post</button></form>
+    {% endif %}
+    {% if not can_retry and not can_cancel %}<span class="ctl-muted">No actions: this post is delivering, finished, or was already accepted by Meta.</span>{% endif %}
+  </div>
+  <p class="ctl-muted">Retry puts a failed post back in the queue; the scheduler publishes it once. Posts Meta already accepted are never retried.</p>
+</div>
+
+{% if changes %}
+<div class="ctl-card">
+  <h2 class="ctl-stat-label">Schedule changes</h2>
+  <table class="ctl-table"><thead><tr><th>When</th><th>From</th><th>To</th></tr></thead><tbody>
+  {% for c in changes %}<tr><td>{{ c.created_at|date:"j M Y H:i" }}</td><td>{{ c.previous_scheduled_for|date:"j M Y H:i" }}</td><td>{{ c.scheduled_for|date:"j M Y H:i" }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+{% endblock %}

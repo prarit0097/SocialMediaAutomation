@@ -1,0 +1,22 @@
+{% extends "control/base.html" %}
+{% block title %}Leads{% endblock %}
+{% block page_title %}Leads{% endblock %}
+{% block content %}
+<form method="get" class="ctl-toolbar" role="search">
+  <input class="ctl-input" name="q" value="{{ q }}" placeholder="Name or email" aria-label="Search">
+  <button class="ctl-btn ctl-btn-primary" type="submit">Search</button>
+  <a class="ctl-btn ctl-btn-ghost" href="?{% if qs_nopage %}{{ qs_nopage }}&amp;{% endif %}export=csv">Export CSV</a>
+</form>
+<div class="ctl-card">
+  <table class="ctl-table">
+    <thead><tr><th>Name</th><th>Email</th><th>Received</th><th></th></tr></thead>
+    <tbody>
+    {% for l in page.object_list %}
+      <tr><td>{{ l.name }}</td><td>{{ l.email }}</td><td>{{ l.created_at|date:"d M Y H:i" }}</td>
+        <td><form method="post" action="{% url 'control:leads_delete' l.pk %}">{% csrf_token %}<button class="ctl-btn ctl-btn-danger" type="submit">Delete</button></form></td></tr>
+    {% empty %}<tr><td colspan="4" class="ctl-muted">No leads.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "control/users/_pager.html" %}
+{% endblock %}

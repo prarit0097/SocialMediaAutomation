@@ -1,5 +1,4 @@
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
 from django.core.cache import cache
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
@@ -98,13 +97,11 @@ class AssistantEndpointTests(TestCase):
         self.assertEqual(self.client.post(self.ask, {"question": "free trial"}).status_code, 200)
         self.assertEqual(HomepageLead.objects.count(), 5)
 
-    def test_leads_are_only_visible_to_authorized_staff(self):
+    def test_leads_are_not_exposed_through_the_stock_admin(self):
+        # Leads are viewed only in the owner control panel; the stock admin is disabled.
         HomepageLead.objects.create(name="Asha Demo", email="asha@example.com")
-        url = reverse("admin:accounts_homepagelead_changelist")
-        self.assertEqual(self.client.get(url).status_code, 302)
-        staff = get_user_model().objects.create_user(username="staff", is_staff=True)
+        staff = get_user_model().objects.create_user(username="staff", is_staff=True, is_superuser=True)
         self.client.force_login(staff)
-        self.assertEqual(self.client.get(url).status_code, 403)
-        staff.user_permissions.add(Permission.objects.get(codename="view_homepagelead"))
-        self.assertContains(self.client.get(url), "asha@example.com")
-        self.assertEqual(self.client.get(reverse("admin:accounts_homepagelead_add")).status_code, 403)
+        response = self.client.get("/admin/accounts/homepagelead/")
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "asha@example.com", status_code=404)

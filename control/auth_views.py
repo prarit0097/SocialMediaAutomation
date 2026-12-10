@@ -49,6 +49,8 @@ def _pending(request):
         return None
     if time.time() - float(data.get("at", 0)) > PENDING_TTL_SECONDS:
         return None
+    if data.get("ua") != security._ua_hash(request):
+        return None  # a half-signed-in session copied to another browser is useless
     return data
 
 
@@ -59,8 +61,8 @@ def login_view(request):
     return render(request, "control/login.html", {"locked": security.is_locked(request)})
 
 
+@security.panel_public  # outermost: a non-allowlisted IP gets 404, never a 405 that confirms the path
 @require_POST
-@security.panel_public
 def google_start(request):
     if security.is_locked(request) or is_ip_rate_limited(request, "control_google_start", "10/m"):
         return redirect("control:login")
@@ -91,7 +93,10 @@ def google_start(request):
 
 
 def is_control_state(state: str) -> bool:
-    data = cache.get(f"google_oauth_state:{state}") if state else None
+    try:
+        data = cache.get(f"google_oauth_state:{state}") if state else None
+    except Exception:  # noqa: BLE001 - never break the public signup callback
+        return False
     return isinstance(data, dict) and data.get("purpose") == "control"
 
 
@@ -103,6 +108,13 @@ def _id_token_claims(id_token: str) -> dict:
         return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     except Exception:  # noqa: BLE001
         return {}
+
+
+def _num(value) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 @security.panel_public
@@ -142,7 +154,7 @@ def google_callback(request):
     if (
         claims.get("iss") not in GOOGLE_ISSUERS
         or claims.get("aud") != cfg["client_id"]
-        or float(claims.get("exp") or 0) < now
+        or _num(claims.get("exp")) < now
         or not hmac.compare_digest(str(claims.get("nonce") or ""), str(cached.get("nonce") or ""))
     ):
         return _denied(request, "bad_token", email)
@@ -150,13 +162,13 @@ def google_callback(request):
         return _denied(request, "unverified_email", email)
     if not security.is_owner_email(email):
         return _denied(request, "not_owner", email)
-    if not claims.get("auth_time") or now - float(claims["auth_time"]) > max_age + 60:
+    if not _num(claims.get("auth_time")) or now - _num(claims.get("auth_time")) > max_age + 60:
         return _denied(request, "stale_google_login", email)
     if security.is_locked(request, email):
         return _denied(request, "locked", email)
 
     request.session.cycle_key()
-    request.session[security.PENDING_KEY] = {"email": email, "at": now}
+    request.session[security.PENDING_KEY] = {"email": email, "at": now, "ua": security._ua_hash(request)}
     security.audit(request, "login.google_ok", email=email)
     return redirect("control:totp")
 
@@ -174,32 +186,40 @@ def new_backup_codes(email: str) -> list[str]:
     return codes
 
 
-def check_code(email: str, code: str) -> bool:
-    """Authenticator code (replay-protected) or an unused backup code."""
+def check_code(email: str, code: str, *, allow_backup: bool = True) -> str:
+    """Authenticator code (replay-protected) or an unused backup code.
+
+    Returns "totp", "backup" or "" (falsy) so callers can audit which one was used.
+    Both checks are single conditional UPDATEs, so two parallel requests can't spend one code twice
+    (on any database, not only where select_for_update locks).
+    """
     code = str(code or "").strip()
-    with transaction.atomic():
-        device = OwnerTOTP.objects.select_for_update().filter(email=email, confirmed_at__isnull=False).first()
-        if device:
-            step = totp.verify(device.secret, code, last_used_step=device.last_used_step)
-            if step:
-                device.last_used_step = step
-                device.save(update_fields=["last_used_step"])
-                return True
-        if "-" in code or len(code) > totp.DIGITS:
-            used = OwnerBackupCode.objects.select_for_update().filter(
-                email=email, code_hash=_hash_backup(code), used_at__isnull=True
-            ).update(used_at=timezone.now())
-            return bool(used)
-    return False
+    device = OwnerTOTP.objects.filter(email=email, confirmed_at__isnull=False).first()
+    if device:
+        step = totp.verify(device.secret, code, last_used_step=device.last_used_step)
+        if step and OwnerTOTP.objects.filter(pk=device.pk, last_used_step__lt=step).update(last_used_step=step):
+            return "totp"
+    if allow_backup and ("-" in code or len(code) > totp.DIGITS):
+        used = OwnerBackupCode.objects.filter(
+            email=email, code_hash=_hash_backup(code), used_at__isnull=True
+        ).update(used_at=timezone.now())
+        if used:
+            return "backup"
+    return ""
 
 
-def _finish_login(request, email: str):
+def backup_codes_left(email: str) -> int:
+    return OwnerBackupCode.objects.filter(email=email, used_at__isnull=True).count()
+
+
+def _finish_login(request, email: str, method: str = "totp"):
     security.reset_failures(request, email)
     security.start_session(request, email)
-    security.audit(request, "login.success", email=email)
+    security.audit(request, "login.success", email=email, method=method)
+    note = f"A backup code was used ({backup_codes_left(email)} left).\n" if method == "backup" else ""
     security.alert_owners(
         "New sign-in",
-        f"{email} signed in to the Postzyo control panel.\nIP: {security.client_ip(request)}\n"
+        f"{email} signed in to the Postzyo control panel.\n{note}IP: {security.client_ip(request)}\n"
         f"Browser: {request.META.get('HTTP_USER_AGENT', '')}\nTime: {timezone.now():%Y-%m-%d %H:%M %Z}\n\n"
         "If this was not you, rotate your Google password and reset the authenticator on the server.",
     )
@@ -216,13 +236,13 @@ def totp_view(request):
         return redirect("control:enroll")
     error = ""
     if request.method == "POST":
-        if security.is_locked(request, email):
+        if not security.consume_attempt(request, email):
             error = "Too many attempts. Try again later."
-        elif check_code(email, request.POST.get("code", "")):
-            _finish_login(request, email)
-            return redirect("control:home")
         else:
-            security.note_failure(request, email)
+            method = check_code(email, request.POST.get("code", ""))
+            if method:
+                _finish_login(request, email, method)
+                return redirect("control:home")
             security.audit(request, "login.code_failed", success=False, email=email)
             error = "That code did not work."
     return render(request, "control/totp.html", {"email": email, "error": error})
@@ -239,19 +259,22 @@ def enroll_view(request):
         return redirect("control:totp")
     error = ""
     if request.method == "POST":
-        if security.is_locked(request, email):
+        if not security.consume_attempt(request, email):
             error = "Too many attempts. Try again later."
         else:
             step = totp.verify(device.secret, request.POST.get("code", ""))
-            if step:
-                device.confirmed_at = timezone.now()
-                device.last_used_step = step
-                device.save(update_fields=["confirmed_at", "last_used_step"])
+            # Conditional update: of two racing confirmations only one wins (and issues backup codes).
+            if step and OwnerTOTP.objects.filter(pk=device.pk, confirmed_at__isnull=True).update(
+                confirmed_at=timezone.now(), last_used_step=step
+            ):
                 codes = new_backup_codes(email)
                 security.audit(request, "totp.enrolled", email=email)
+                security.alert_owners(
+                    "Authenticator set up", f"An Authenticator app was set up for {email} on the Postzyo control panel."
+                )
                 _finish_login(request, email)
                 return render(request, "control/backup_codes.html", {"codes": codes})
-            security.note_failure(request, email)
+            security.audit(request, "totp.enroll_failed", success=False, email=email)
             error = "That code did not work. Check the phone's time and try again."
     return render(
         request,
@@ -265,24 +288,27 @@ def stepup_view(request):
     email = request.control_email
     error = ""
     if request.method == "POST":
-        if security.is_locked(request, email):
+        if not security.consume_attempt(request, email):
             error = "Too many attempts. Try again later."
-        elif check_code(email, request.POST.get("code", "")):
-            security.mark_stepup(request)
-            security.audit(request, "stepup.ok")
-            nxt = str(request.session.pop("control_stepup_next", "") or "")
-            prefix = reverse("control:home")
-            return redirect(nxt if nxt.startswith(prefix) and "//" not in nxt else prefix)
         else:
-            security.note_failure(request, email)
+            method = check_code(email, request.POST.get("code", ""))
+            if method:
+                security.reset_failures(request, email)
+                security.mark_stepup(request)
+                security.audit(request, "stepup.ok", method=method)
+                nxt = str(request.session.pop("control_stepup_next", "") or "")
+                prefix = reverse("control:home")
+                safe = nxt.startswith(prefix) and "//" not in nxt and "\\" not in nxt
+                return redirect(nxt if safe else prefix)
             security.audit(request, "stepup.failed", success=False)
             error = "That code did not work."
     return render(request, "control/stepup.html", {"error": error})
 
 
+@security.control_required  # outermost: 404 for non-allowlisted IPs, login redirect for strangers
 @require_POST
-@security.control_required
 def logout_view(request):
     security.audit(request, "logout")
     security.end_session(request)
+    request.session.cycle_key()
     return redirect("control:login")

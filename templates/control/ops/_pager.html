@@ -1,0 +1,7 @@
+{% if page.paginator.num_pages > 1 %}
+<nav class="ctl-toolbar" aria-label="Pages">
+  {% if page.has_previous %}<a class="ctl-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  <span class="ctl-muted">Page {{ page.number }} of {{ page.paginator.num_pages }} ({{ page.paginator.count }} total)</span>
+  {% if page.has_next %}<a class="ctl-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+</nav>
+{% endif %}

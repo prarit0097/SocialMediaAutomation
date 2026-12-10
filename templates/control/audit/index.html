@@ -1,0 +1,55 @@
+{% extends "control/base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block page_title %}Audit log{% endblock %}
+{% block content %}
+<p class="ctl-muted">Every sign-in attempt and every change made from the panel. Entries can't be edited or deleted.</p>
+
+<form method="get" class="ctl-toolbar" aria-label="Filter audit log">
+  <label class="ctl-label" for="f-actor">Actor</label>
+  <input class="ctl-input" id="f-actor" name="actor" value="{{ f.actor }}" placeholder="email or server">
+  <label class="ctl-label" for="f-action">Action starts with</label>
+  <input class="ctl-input" id="f-action" name="action" value="{{ f.action }}" placeholder="login.">
+  <label class="ctl-label" for="f-success">Result</label>
+  <select class="ctl-select" id="f-success" name="success">
+    <option value="">Any</option>
+    <option value="yes"{% if f.success == "yes" %} selected{% endif %}>Succeeded</option>
+    <option value="no"{% if f.success == "no" %} selected{% endif %}>Failed</option>
+  </select>
+  <label class="ctl-label" for="f-since">From</label>
+  <input class="ctl-input" type="date" id="f-since" name="since" value="{{ f.since }}">
+  <label class="ctl-label" for="f-until">To</label>
+  <input class="ctl-input" type="date" id="f-until" name="until" value="{{ f.until }}">
+  <label class="ctl-label" for="f-q">Text</label>
+  <input class="ctl-input" id="f-q" name="q" value="{{ f.q }}" placeholder="target, IP, details">
+  <button class="ctl-btn ctl-btn-primary" type="submit">Filter</button>
+  <a class="ctl-btn" href="?{{ query }}{% if query %}&amp;{% endif %}export=csv">Export CSV</a>
+</form>
+
+<section class="ctl-card">
+  <table class="ctl-table">
+    <thead><tr><th scope="col">When</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Result</th><th scope="col">IP</th><th scope="col">Details</th></tr></thead>
+    <tbody>
+    {% for row in page %}
+      <tr>
+        <td>{{ row.at|date:"Y-m-d H:i:s" }}</td>
+        <td>{{ row.actor_email }}</td>
+        <td><code>{{ row.action }}</code></td>
+        <td>{{ row.target }}</td>
+        <td>{% if row.success %}<span class="ctl-badge ctl-badge-ok">OK</span>{% else %}<span class="ctl-badge ctl-badge-danger">Failed</span>{% endif %}</td>
+        <td>{{ row.ip }}</td>
+        <td class="ctl-muted">{% for k, v in row.details.items %}{{ k }}={{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="ctl-muted">No entries match.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="ctl-toolbar" aria-label="Pages">
+    {% if page.has_previous %}<a class="ctl-btn" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">Newer</a>{% endif %}
+    <span class="ctl-muted">Page {{ page.number }} of {{ page.paginator.num_pages }} ({{ page.paginator.count }} entries)</span>
+    {% if page.has_next %}<a class="ctl-btn" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Older</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}
