@@ -462,6 +462,11 @@ def google_signup_start(request):
 
 
 def google_signup_callback(request):
+    # The owner control panel shares this Google redirect URI; its sign-ins carry a tagged state.
+    from control.auth_views import google_callback as control_google_callback, is_control_state
+
+    if is_control_state((request.GET.get("state") or "").strip()):
+        return control_google_callback(request)
     if request.user.is_authenticated:
         return redirect(_post_login_redirect_name(request.user))
 

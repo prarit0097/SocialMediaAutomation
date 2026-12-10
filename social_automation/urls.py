@@ -9,13 +9,7 @@ from accounts.views import AdminLoginView, landing_page
 from core.media_views import serve_media
 
 urlpatterns = [
-    # Admin login goes through the app login view so the brute-force lockout applies here too.
-    path(
-        "admin/login/",
-        AdminLoginView.as_view(authentication_form=AdminAuthenticationForm, redirect_authenticated_user=False),
-        name="admin_login",
-    ),
-    path("admin/", admin.site.urls),
+    path(f"{settings.CONTROL_PANEL_PATH}/", include("control.urls")),
     path("favicon.ico", RedirectView.as_view(url=f"{settings.STATIC_URL}favicon.svg", permanent=False)),
     path("robots.txt", robots_txt, name="robots"),
     path("sitemap.xml", sitemap_xml, name="sitemap"),
@@ -28,6 +22,17 @@ urlpatterns = [
     path("api/", include("analytics.urls")),
     path("dashboard/", include(("dashboard.urls", "dashboard"), namespace="dashboard")),
 ]
+
+if settings.DJANGO_ADMIN_ENABLED:
+    urlpatterns = [
+        # Admin login goes through the app login view so the brute-force lockout applies here too.
+        path(
+            "admin/login/",
+            AdminLoginView.as_view(authentication_form=AdminAuthenticationForm, redirect_authenticated_user=False),
+            name="admin_login",
+        ),
+        path("admin/", admin.site.urls),
+    ] + urlpatterns
 
 if settings.DEBUG:
     media_prefix = settings.MEDIA_URL.lstrip("/")

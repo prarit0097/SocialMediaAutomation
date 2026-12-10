@@ -1,0 +1,13 @@
+{% extends "control/auth_base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block auth %}
+  <h1>Owner sign-in</h1>
+  <p class="ctl-muted">Restricted area. Every attempt is logged.</p>
+  {% if locked %}
+    <div class="ctl-alert ctl-alert-error">Too many attempts. Try again later.</div>
+  {% else %}
+    <form method="post" action="{% url 'control:google_start' %}">{% csrf_token %}
+      <button class="ctl-btn ctl-btn-primary ctl-btn-block" type="submit">Continue with Google</button>
+    </form>
+  {% endif %}
+{% endblock %}

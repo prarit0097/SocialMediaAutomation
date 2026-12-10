@@ -1,0 +1,10 @@
+{% extends "control/base.html" %}
+{% block body_class %}ctl-auth{% endblock %}
+{% block shell %}
+<main class="ctl-auth-wrap">
+  <section class="ctl-auth-card">
+    <div class="ctl-brand"><span class="ctl-brand-mark" aria-hidden="true">P</span><span>Postzyo <strong>Control</strong></span></div>
+    {% block auth %}{% endblock %}
+  </section>
+</main>
+{% endblock %}

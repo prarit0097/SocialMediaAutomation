@@ -1,0 +1,6 @@
+{% extends "control/auth_base.html" %}
+{% block title %}Access denied{% endblock %}
+{% block auth %}
+  <h1>Access denied</h1>
+  <p class="ctl-muted">{{ message|default:"This account cannot open this page. The attempt was logged." }}</p>
+{% endblock %}

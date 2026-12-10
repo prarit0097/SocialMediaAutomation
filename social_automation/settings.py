@@ -1,5 +1,7 @@
 ﻿from pathlib import Path
 
+import hashlib
+
 import environ
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
@@ -108,6 +110,30 @@ if not SECRET_KEY:
     raise ImproperlyConfigured("SECRET_KEY must be configured.")
 if not DEBUG and SECRET_KEY in {"change-me", "django-insecure-change-me"}:
     raise ImproperlyConfigured("SECRET_KEY must not use a known placeholder in production.")
+# ---- Owner control panel (bootstrap values: deliberately NOT editable from the panel) ----
+# Only these Google accounts can ever open the panel, and they always have full app access.
+CONTROL_OWNER_EMAILS = [
+    e.strip().lower()
+    for e in env.list("CONTROL_OWNER_EMAILS", default=["praritsidana786@gmail.com", "1995praritsidana@gmail.com"])
+    if e.strip()
+]
+# Obscure URL prefix. Unset -> derived from SECRET_KEY, so it is stable and unguessable without config.
+CONTROL_PANEL_PATH = (
+    env("CONTROL_PANEL_PATH", default="").strip().strip("/")
+    or "ctrl-" + hashlib.sha256(f"control-panel:{SECRET_KEY}".encode()).hexdigest()[:24]
+)
+CONTROL_IP_ALLOWLIST = env.list("CONTROL_IP_ALLOWLIST", default=[])
+CONTROL_BIND_IP = env.bool("CONTROL_BIND_IP", default=False)
+CONTROL_IDLE_SECONDS = env.int("CONTROL_IDLE_SECONDS", default=900)
+CONTROL_MAX_SESSION_SECONDS = env.int("CONTROL_MAX_SESSION_SECONDS", default=28800)
+CONTROL_STEPUP_SECONDS = env.int("CONTROL_STEPUP_SECONDS", default=300)
+CONTROL_GOOGLE_MAX_AGE = env.int("CONTROL_GOOGLE_MAX_AGE", default=300)
+CONTROL_MAX_FAILURES = env.int("CONTROL_MAX_FAILURES", default=5)
+CONTROL_LOCKOUT_SECONDS = env.int("CONTROL_LOCKOUT_SECONDS", default=1800)
+CONTROL_LOGIN_ALERTS = env.bool("CONTROL_LOGIN_ALERTS", default=True)
+# The stock Django admin is off unless explicitly re-enabled (the control panel replaces it).
+DJANGO_ADMIN_ENABLED = env.bool("DJANGO_ADMIN_ENABLED", default=False)
+
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["127.0.0.1", "localhost"])
 CSRF_TRUSTED_ORIGINS = env.list(
     "CSRF_TRUSTED_ORIGINS",
@@ -129,14 +155,17 @@ INSTALLED_APPS = [
     "planning",
     "analytics",
     "dashboard",
+    "control",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "control.runtime.RuntimeSettingsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "control.site.SiteControlMiddleware",
     "dashboard.middleware.SubscriptionAccessMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -157,6 +186,8 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context_processors.pixel_events",
                 "accounts.seo.public_metadata",
+                "control.site.site_context",
+                "control.nav.nav",
             ],
         },
     },

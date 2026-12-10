@@ -1,0 +1,8 @@
+{% extends "control/auth_base.html" %}
+{% block title %}Backup codes{% endblock %}
+{% block auth %}
+  <h1>Save your backup codes</h1>
+  <p class="ctl-muted">Each works once if you lose your phone. They will not be shown again.</p>
+  <ul class="ctl-codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+  <a class="ctl-btn ctl-btn-primary ctl-btn-block" href="{% url 'control:home' %}">I saved them, continue</a>
+{% endblock %}

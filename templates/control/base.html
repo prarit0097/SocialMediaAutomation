@@ -1,0 +1,48 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Control{% endblock %} · Postzyo Control</title>
+  <link rel="stylesheet" href="{% static 'control/control.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}ctl-app{% endblock %}">
+{% block shell %}
+<div class="ctl-shell">
+  <aside class="ctl-sidebar" aria-label="Control panel navigation">
+    <div class="ctl-brand"><span class="ctl-brand-mark" aria-hidden="true">P</span><span>Postzyo <strong>Control</strong></span></div>
+    <nav>
+      {% for group in control_nav %}
+        <div class="ctl-nav-group">
+          <p class="ctl-nav-title">{{ group.title }}</p>
+          <ul>
+            {% for link in group.links %}
+              <li><a href="{{ link.url }}" class="ctl-nav-link{% if link.active %} is-active{% endif %}"{% if link.active %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endfor %}
+    </nav>
+  </aside>
+  <div class="ctl-main">
+    <header class="ctl-topbar">
+      <h1 class="ctl-page-title">{% block page_title %}{% endblock %}</h1>
+      <div class="ctl-topbar-right">
+        <span class="ctl-who">{{ request.control_email }}</span>
+        <form method="post" action="{% url 'control:logout' %}">{% csrf_token %}<button class="ctl-btn ctl-btn-ghost" type="submit">Sign out</button></form>
+      </div>
+    </header>
+    {% if messages %}
+      <div class="ctl-messages" role="status">
+        {% for message in messages %}<div class="ctl-alert ctl-alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}
+      </div>
+    {% endif %}
+    <main class="ctl-content">{% block content %}{% endblock %}</main>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{% endblock %}
+</body>
+</html>
