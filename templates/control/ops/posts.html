@@ -1,0 +1,55 @@
+{% extends "control/base.html" %}
+{% block title %}Posts queue{% endblock %}
+{% block page_title %}Posts queue{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Every scheduled post across all customers. Open one to see its error, retry it or cancel it.</p>
+</div>
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Filter posts">
+  <div class="ctl-field">
+    <label class="ctl-label" for="f-status">Status</label>
+    <select id="f-status" class="ctl-select" name="status">
+      <option value="">All</option>
+      {% for key, label, n in statuses %}<option value="{{ key }}"{% if key == status %} selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}
+    </select>
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="f-date">Scheduled on</label>
+    <input id="f-date" class="ctl-input" type="date" name="date" value="{{ date }}">
+  </div>
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="f-user">User</label>
+    <input id="f-user" class="ctl-input" type="search" name="user" value="{{ user }}" placeholder="Email or page name">
+  </div>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Filter</button>
+  {% if status or date or user %}<a class="ctl-btn ctl-btn-ghost" href="?">Clear</a>{% endif %}
+</form>
+
+{% if page.object_list %}
+<div class="ctl-table-wrap">
+  <table class="ctl-table">
+    <thead><tr><th scope="col" class="ctl-num">#</th><th scope="col">Scheduled for</th><th scope="col">Owner</th><th scope="col">Account</th><th scope="col">Status</th><th scope="col" class="ctl-num">Attempts</th><th scope="col">Note</th></tr></thead>
+    <tbody>
+    {% for p in page %}
+      <tr>
+        <td class="ctl-num"><a href="{% url 'control:posts_detail' p.pk %}" aria-label="Post {{ p.pk }}">{{ p.pk }}</a></td>
+        <td class="ctl-nowrap">{{ p.scheduled_for|date:"j M Y H:i" }}</td>
+        <td>{{ p.owner.email|default:"-" }}</td>
+        <td>{{ p.account.page_name }} <span class="ctl-muted ctl-small">{{ p.get_platform_display }}</span></td>
+        <td><span class="ctl-badge{% if p.status == 'failed' %} ctl-badge-danger{% elif p.status == 'published' %} ctl-badge-ok{% else %} ctl-badge-warn{% endif %}">{{ p.get_status_display }}</span></td>
+        <td class="ctl-num">{{ p.attempt_count }}</td>
+        <td class="ctl-muted ctl-small">{{ p.error_message|default:p.blocked_reason|truncatechars:80 }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "control/ops/_pager.html" %}
+{% else %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+  <h3>No posts match</h3>
+  <p>Change the filters, or clear them to see the whole queue.</p>
+</div>
+{% endif %}
+{% endblock %}

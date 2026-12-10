@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -7,7 +7,7 @@ from django.shortcuts import render
 from django.templatetags.static import static
 from django.urls import reverse
 
-from .articles import ARTICLES
+from .site_content import all_articles, image_url, override_dates
 
 
 @dataclass(frozen=True)
@@ -69,15 +69,26 @@ def _canonical_url(route, **kwargs):
     return settings.SEO_CANONICAL_ORIGIN + reverse(route, kwargs=kwargs or None)
 
 
+def _absolute(origin, url):
+    return url if url.startswith(("https://", "http://")) else origin + url
+
+
 def public_metadata(request):
     match = request.resolver_match
     route = match.view_name if match else None
-    article = ARTICLES.get(match.kwargs["slug"]) if route == "blog_article" else None
+    article = all_articles(request=request).get(match.kwargs["slug"]) if route == "blog_article" else None
     page = PUBLIC_PAGES.get(route)
     if article:
         page = PublicPage(article.title, f"{article.title} | Postzyo", article.description, article.published)
     if page is None:
         return {}
+    if not article:
+        # Same owner override the meta tag uses (sitetext's seo_meta), so JSON-LD matches it.
+        from control.templatetags.sitetext import _overrides
+
+        description = _overrides({"request": request}).get(f"seo.{route}.description")
+        if description is not None:
+            page = replace(page, description=description)
 
     origin = settings.SEO_CANONICAL_ORIGIN
     home_url = _canonical_url("landing")
@@ -122,7 +133,7 @@ def public_metadata(request):
             "headline": article.title,
             "description": article.description,
             "datePublished": article.published,
-            "image": origin + static(article.image),
+            "image": _absolute(origin, image_url(article.image)),
             "mainEntityOfPage": canonical,
             "author": {"@type": "Organization", "name": "Postzyo", "url": home_url},
         })
@@ -133,10 +144,8 @@ def public_metadata(request):
         "seo_page": page,
         "seo_type": "article" if article else "website",
         "seo_canonical": canonical,
-        "seo_image": origin + static(
-            article.image if article else (
-                "dashboard/landing/scheduler-sharing.jpg" if route == "landing" else "dashboard/illustrations/dashboard-overview.png"
-            )
+        "seo_image": _absolute(origin, image_url(article.image)) if article else origin + static(
+            "dashboard/landing/scheduler-sharing.jpg" if route == "landing" else "dashboard/illustrations/dashboard-overview.png"
         ),
         "seo_image_alt": article.image_alt if article else (
             "Postzyo’s Scheduler with a sample Facebook and Instagram post"
@@ -155,6 +164,7 @@ def robots_txt(request):
 
 
 def sitemap_xml(request):
-    pages = [(_canonical_url(route), page.last_modified) for route, page in PUBLIC_PAGES.items()]
-    pages += [(_canonical_url("blog_article", slug=slug), article.published) for slug, article in ARTICLES.items()]
+    edited = override_dates("legal:")  # ISO dates compare correctly as strings
+    pages = [(_canonical_url(route), max(page.last_modified, edited.get(route, ""))) for route, page in PUBLIC_PAGES.items()]
+    pages += [(_canonical_url("blog_article", slug=slug), article.published) for slug, article in all_articles(request=request).items()]
     return render(request, "sitemap.xml", {"pages": pages}, content_type="application/xml")

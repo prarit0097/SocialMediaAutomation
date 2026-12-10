@@ -1,0 +1,10 @@
+{% extends "control/auth_base.html" %}
+{% block title %}Backup codes{% endblock %}
+{% block auth %}
+  <div class="ctl-auth-icon" aria-hidden="true"><svg class="ctl-icon"><use href="#i-key"/></svg></div>
+  <h1>Save your backup codes</h1>
+  <p class="ctl-muted">Each works once if you lose your phone. They will not be shown again.</p>
+  <ul class="ctl-codes" id="backup-codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+  <button class="ctl-btn ctl-btn-block" type="button" data-copy="{{ codes|join:' ' }}"><svg class="ctl-icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy all codes</button>
+  <a class="ctl-btn ctl-btn-primary ctl-btn-block" href="{% url 'control:home' %}">I saved them, continue</a>
+{% endblock %}

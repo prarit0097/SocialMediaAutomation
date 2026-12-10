@@ -1,0 +1,6 @@
+<tr>
+  <td><span class="ctl-switch"><input type="checkbox" id="pg-{{ forloop.counter }}-{{ row.kind }}" aria-label="{{ row.label }} is live"{% if not row.off %} checked{% endif %} data-page="{{ row.name }}" name="live" value="{{ row.name }}"></span></td>
+  <td><label for="pg-{{ forloop.counter }}-{{ row.kind }}">{{ row.label }}</label> <span class="ctl-muted ctl-small ctl-mono">{{ row.name }}</span></td>
+  <td>{% if row.kind == "app" %}App{% else %}Public{% endif %}</td>
+  <td>{% if row.off %}<span class="ctl-badge ctl-badge-danger">Off</span>{% else %}<span class="ctl-badge ctl-badge-ok">Live</span>{% endif %}</td>
+</tr>

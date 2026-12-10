@@ -13,6 +13,7 @@ from django.db.models.functions import Coalesce, RowNumber
 from django.utils import timezone
 
 from accounts.models import UserProfile
+from control.access import has_full_access
 from core.constants import FACEBOOK, INSTAGRAM, POST_STATUS_FAILED, POST_STATUS_PENDING, POST_STATUS_PROCESSING, POST_STATUS_PUBLISHED
 from core.exceptions import MetaAPIError, MetaPublishOutcomeUnknown, MetaTransientError
 from core.services.meta_client import MetaClient
@@ -195,7 +196,7 @@ def _check_account(post, account, now):
         raise DeliveryDeferred("missing_publish_permission", "Reconnect and grant publishing permission for this destination.", reconnect_delay)
     if settings.ENFORCE_SUBSCRIPTION_IN_TASKS:
         profile, _ = UserProfile.objects.select_for_update().get_or_create(user_id=post.owner_id)
-        if not profile.is_subscription_active:
+        if not profile.is_subscription_active and not has_full_access(user):
             delay = max(300, settings.SUBSCRIPTION_HOLD_SECONDS)
             raise DeliveryDeferred("subscription_expired", "Renew your subscription to resume this schedule.", delay)
 

@@ -58,6 +58,8 @@ class PublicHTML(HTMLParser):
     PUBLIC_BASE_URL="https://tunnel.example.test",
 )
 class PublicSEOTests(SimpleTestCase):
+    # Public pages read panel overrides (page text, site config) from the database.
+    databases = {"default"}
     origin = "https://postzyo.com"
     public_paths = ("/", "/pricing/", "/help/", "/privacy-policy/", "/terms/", "/data-deletion/", "/blog/")
     paths = public_paths + tuple(f"/blog/{slug}/" for slug in ARTICLES)

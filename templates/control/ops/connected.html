@@ -1,0 +1,67 @@
+{% extends "control/base.html" %}
+{% block title %}Connected accounts{% endblock %}
+{% block page_title %}Connected accounts{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Facebook Pages and Instagram accounts customers have connected. Resync refreshes tokens; deactivate stops all publishing to that account.</p>
+</div>
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Filter connected accounts">
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="f-q">Search</label>
+    <input id="f-q" class="ctl-input" type="search" name="q" value="{{ q }}" placeholder="Owner email, page name or id">
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="f-platform">Platform</label>
+    <select id="f-platform" class="ctl-select" name="platform">
+      <option value="">All</option>
+      {% for key, label in platforms %}<option value="{{ key }}"{% if key == platform %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="f-health">Health</label>
+    <select id="f-health" class="ctl-select" name="health">
+      <option value="">All</option>
+      <option value="healthy"{% if health == "healthy" %} selected{% endif %}>Healthy</option>
+      <option value="broken"{% if health == "broken" %} selected{% endif %}>Broken</option>
+    </select>
+  </div>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Filter</button>
+  {% if q or platform or health %}<a class="ctl-btn ctl-btn-ghost" href="?">Clear</a>{% endif %}
+</form>
+
+{% if page.object_list %}
+<div class="ctl-table-wrap">
+  <table class="ctl-table">
+    <thead><tr><th scope="col">Owner</th><th scope="col">Account</th><th scope="col">Platform</th><th scope="col">Token health</th><th scope="col">Token expires</th><th scope="col">Last sync</th><th scope="col" class="ctl-actions">Actions</th></tr></thead>
+    <tbody>
+    {% for a in page %}
+      <tr>
+        <td>{{ a.user.email }}</td>
+        <td>{{ a.page_name }}<br><span class="ctl-muted ctl-small ctl-mono">{{ a.page_id }}</span></td>
+        <td>{{ a.get_platform_display }}</td>
+        <td>{% if a.health.is_sync_stale %}<span class="ctl-badge ctl-badge-danger" title="{{ a.health.sync_state_reason }}">{{ a.health.sync_state|cut:"_"|capfirst }}</span>{% else %}<span class="ctl-badge ctl-badge-ok">Healthy</span>{% endif %}</td>
+        <td class="ctl-nowrap">{{ a.token_expires_at|date:"j M Y H:i"|default:"No expiry" }}</td>
+        <td class="ctl-nowrap">{{ a.updated_at|date:"j M Y H:i" }}</td>
+        <td class="ctl-actions">
+          <form method="post" action="{% url 'control:connected_resync' a.pk %}">{% csrf_token %}<button class="ctl-btn ctl-btn-sm" type="submit" aria-label="Resync tokens for {{ a.page_name }}">Resync tokens</button></form>
+          {% if a.is_active %}
+          <form method="post" action="{% url 'control:connected_deactivate' a.pk %}" data-confirm="Deactivate {{ a.page_name }}? All publishing to it stops until the customer reconnects it.">{% csrf_token %}
+            <input type="hidden" name="confirm" value="yes">
+            <button class="ctl-btn ctl-btn-danger ctl-btn-sm" type="submit" aria-label="Deactivate {{ a.page_name }}">Deactivate</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "control/ops/_pager.html" %}
+{% else %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-search"/></svg>
+  <h3>No connected accounts match</h3>
+  <p>Change the filters, or clear them to see every account.</p>
+</div>
+{% endif %}
+{% endblock %}

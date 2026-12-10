@@ -1,0 +1,66 @@
+{% extends "control/base.html" %}
+{% block title %}Orders & payments{% endblock %}
+{% block page_title %}Orders &amp; payments{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Read-only. Refunds and captures are done in the <a href="https://dashboard.razorpay.com/app/payments" rel="noopener noreferrer" target="_blank">Razorpay dashboard</a>; its webhook updates these orders.</p>
+  <div class="ctl-page-actions"><a class="ctl-btn" href="?{% if qs_nopage %}{{ qs_nopage }}&amp;{% endif %}export=csv">Export CSV</a></div>
+</div>
+
+<section class="ctl-grid ctl-grid-3 ctl-grid-stats" aria-label="Revenue totals">
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Revenue this month</span><span class="ctl-stat-value">&#8377;{{ totals.month }}</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Revenue all time</span><span class="ctl-stat-value">&#8377;{{ totals.all_time }}</span><span class="ctl-stat-delta">{{ totals.paid_count }} paid orders</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Refunded</span><span class="ctl-stat-value">&#8377;{{ totals.refund_total }}</span><span class="ctl-stat-delta{% if totals.refund_count %} ctl-stat-down{% endif %}">{{ totals.refund_count }} refunds</span></div>
+</section>
+
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Filter orders">
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="o-q">Search</label>
+    <input class="ctl-input" type="search" id="o-q" name="q" value="{{ f.q }}" placeholder="Order, payment id or email">
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="o-status">Status</label>
+    <select class="ctl-select" id="o-status" name="status">
+      <option value="">Any status</option>
+      <option value="pending"{% if f.status == "pending" %} selected{% endif %}>Pending</option>
+      <option value="verified"{% if f.status == "verified" %} selected{% endif %}>Verified</option>
+      <option value="refunded"{% if f.status == "refunded" %} selected{% endif %}>Refunded</option>
+    </select>
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="o-cycle">Billing cycle</label>
+    <select class="ctl-select" id="o-cycle" name="cycle">
+      <option value="">Any cycle</option>
+      {% for c in cycles %}<option value="{{ c }}"{% if f.cycle == c %} selected{% endif %}>{{ c|capfirst }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="ctl-field"><label class="ctl-label" for="start">From</label><input class="ctl-input" type="date" id="start" name="start" value="{{ f.start }}"></div>
+  <div class="ctl-field"><label class="ctl-label" for="end">To</label><input class="ctl-input" type="date" id="end" name="end" value="{{ f.end }}"></div>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Apply</button>
+  {% if f.q or f.status or f.cycle or f.start or f.end %}<a class="ctl-btn ctl-btn-ghost" href="?">Clear</a>{% endif %}
+</form>
+
+{% if page.object_list %}
+<div class="ctl-table-wrap">
+  <table class="ctl-table">
+    <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Plan</th><th scope="col" class="ctl-num">Amount</th><th scope="col">Status</th><th scope="col">Created</th></tr></thead>
+    <tbody>
+    {% for o in page.object_list %}
+      <tr><td><a class="ctl-mono" href="{% url 'control:orders_detail' o.pk %}">{{ o.order_id }}</a></td>
+        <td><a href="{% url 'control:users_detail' o.user_id %}">{{ o.user.email }}</a></td>
+        <td>{{ o.plan_key }} / {{ o.billing_cycle }}</td><td class="ctl-num ctl-nowrap">{{ o.price_label|default:o.amount_paise }}</td>
+        <td>{% if o.refunded_at %}<span class="ctl-badge ctl-badge-danger">Refunded</span>{% elif o.status == "verified" %}<span class="ctl-badge ctl-badge-ok">Verified</span>{% else %}<span class="ctl-badge ctl-badge-warn">Pending</span>{% endif %}</td>
+        <td class="ctl-nowrap">{{ o.created_at|date:"d M Y H:i" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-search"/></svg>
+  <h3>No orders match</h3>
+  <p>Change the filters, or clear them to see every order.</p>
+</div>
+{% endif %}
+{% include "control/users/_pager.html" %}
+{% endblock %}

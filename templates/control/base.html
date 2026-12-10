@@ -1,0 +1,93 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Control{% endblock %} · Postzyo Control</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'control/favicon.svg' %}">
+  <link rel="stylesheet" href="{% static 'control/control.css' %}">
+  {# Not deferred on purpose: it applies the saved theme before first paint (no flash); DOM work waits for DOMContentLoaded. #}
+  <script src="{% static 'control/control.js' %}"></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}ctl-app{% endblock %}">
+<svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h0"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h0"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h0"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M3 3l18 18M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14.5 8.5l2 2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13.5 5.6 5.4A2 2 0 0 1 7.5 4h9a2 2 0 0 1 1.9 1.4L21 13.5V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 13.5h5l1.5 2.5h5l1.5-2.5h5"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M8.5 19V5.5h5a4 4 0 0 1 0 8h-5"/></symbol>
+</svg>
+{% block shell %}
+<a class="ctl-skip" href="#ctl-content">Skip to content</a>
+<div class="ctl-shell">
+  <aside class="ctl-sidebar" id="ctl-sidebar" aria-label="Control panel navigation">
+    <a class="ctl-brand" href="{% url 'control:home' %}">
+      <span class="ctl-brand-mark" aria-hidden="true"><svg class="ctl-icon" style="stroke-width:2.6"><use href="#i-logo"/></svg></span>
+      <span><span class="ctl-brand-name">Postzyo <strong>Control</strong></span><span class="ctl-brand-sub">Owner console</span></span>
+    </a>
+    <nav class="ctl-nav">
+      {% for group in control_nav %}
+        <details class="ctl-nav-group" data-nav-group="{{ group.title|slugify }}" open>
+          <summary class="ctl-nav-title">{{ group.title }}<svg class="ctl-icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <ul>
+            {% for link in group.links %}
+              <li><a href="{{ link.url }}" class="ctl-nav-link{% if link.active %} is-active{% endif %}"{% if link.active %} aria-current="page"{% endif %}><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true">{{ link.icon }}</svg><span>{{ link.label }}</span></a></li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endfor %}
+    </nav>
+    <div class="ctl-sidebar-foot"><svg class="ctl-icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Private owner session</span></div>
+  </aside>
+  <div class="ctl-scrim" data-drawer-close></div>
+  <div class="ctl-main">
+    <header class="ctl-topbar">
+      <div class="ctl-topbar-left">
+        <button class="ctl-btn ctl-btn-ghost ctl-btn-icon ctl-menu-btn" type="button" data-drawer-toggle aria-controls="ctl-sidebar" aria-expanded="false" aria-label="Open navigation"><svg class="ctl-icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <h1 class="ctl-page-title">{% block page_title %}{% endblock %}</h1>
+      </div>
+      <div class="ctl-topbar-right">
+        <span class="ctl-env{% if control_env != 'Production' %} ctl-env-dev{% endif %}">{{ control_env }}</span>
+        <span class="ctl-timer" data-idle-seconds="{{ control_idle_seconds }}" title="Your session ends after this much inactivity"><svg class="ctl-icon" aria-hidden="true"><use href="#i-clock"/></svg><span class="ctl-timer-label">Session</span> <span data-idle-display>{% widthratio control_idle_seconds 60 1 %}:00</span></span>
+        <button class="ctl-btn ctl-btn-ghost ctl-btn-icon" type="button" data-theme-toggle aria-label="Switch colour theme" title="Switch colour theme"><svg class="ctl-icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <span class="ctl-account" title="{{ request.control_email }}"><span class="ctl-avatar" aria-hidden="true">{{ control_initials }}</span><span class="ctl-who">{{ request.control_email }}</span></span>
+        <form method="post" action="{% url 'control:logout' %}">{% csrf_token %}<button class="ctl-btn ctl-btn-ghost ctl-btn-icon" type="submit" aria-label="Sign out" title="Sign out"><svg class="ctl-icon" aria-hidden="true"><use href="#i-logout"/></svg></button></form>
+      </div>
+    </header>
+    <main class="ctl-content" id="ctl-content" tabindex="-1">{% block content %}{% endblock %}</main>
+  </div>
+</div>
+{% endblock %}
+<div class="ctl-toasts ctl-messages" id="ctl-toasts" aria-live="polite">
+{% for message in messages %}
+  <div class="ctl-toast ctl-toast-{{ message.level_tag|default:'info' }}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}" data-toast>
+    <svg class="ctl-icon ctl-toast-icon" aria-hidden="true"><use href="#{% if message.level_tag == 'success' %}i-check{% elif message.level_tag == 'error' %}i-alert{% elif message.level_tag == 'warning' %}i-warn{% else %}i-info{% endif %}"/></svg>
+    <div class="ctl-toast-body">{{ message }}</div>
+    <button class="ctl-toast-close" type="button" data-toast-close aria-label="Dismiss"><svg class="ctl-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+{% endfor %}
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

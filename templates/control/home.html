@@ -1,0 +1,72 @@
+{% extends "control/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Customers, revenue and publishing at a glance. Figures are live on every load.</p>
+</div>
+
+<section class="ctl-grid ctl-grid-3 ctl-grid-stats" aria-labelledby="kpi-h">
+  <h2 class="ctl-sr-only" id="kpi-h">Key numbers</h2>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Total users</span><span class="ctl-stat-value">{{ kpi.users_total }}</span><span class="ctl-stat-delta{% if kpi.users_week %} ctl-stat-up{% endif %}">+{{ kpi.users_week }} this week</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Active paid</span><span class="ctl-stat-value">{{ kpi.paid_active }}</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">On trial</span><span class="ctl-stat-value">{{ kpi.trials }}</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Expired</span><span class="ctl-stat-value">{{ kpi.expired }}</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Free access grants</span><span class="ctl-stat-value">{{ kpi.grants }}</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Revenue this month</span><span class="ctl-stat-value">&#8377;{{ kpi.revenue_month|floatformat:"0g" }}</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Posts scheduled today</span><span class="ctl-stat-value">{{ kpi.posts_today }}</span></div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Failed posts, last 24h</span><span class="ctl-stat-value{% if kpi.failed_24h %} ctl-danger{% endif %}">{{ kpi.failed_24h }}</span>{% if kpi.failed_24h %}<a class="ctl-stat-delta" href="{% url 'control:posts' %}?status=failed">Review failed posts</a>{% endif %}</div>
+  <div class="ctl-card ctl-stat"><span class="ctl-stat-label">Connected accounts</span><span class="ctl-stat-value">{{ kpi.accounts_healthy }}<small> healthy</small></span>{% if kpi.accounts_broken %}<span class="ctl-stat-delta ctl-stat-down">{{ kpi.accounts_broken }} broken</span>{% else %}<span class="ctl-stat-delta ctl-stat-up">None broken</span>{% endif %}</div>
+</section>
+
+<div class="ctl-grid ctl-grid-2">
+  <section class="ctl-card" aria-labelledby="ch-s-h">
+    <div class="ctl-card-header">
+      <div><h2 class="ctl-card-title" id="ch-s-h">Signups, last 30 days</h2><p class="ctl-card-sub">{{ chart.signups_total }} in total</p></div>
+    </div>
+    <ul class="ctl-bars ctl-bars-columns ctl-bars-dense">
+      {% for b in chart.bars %}<li class="ctl-bar" style="--value:{{ b.s_h|stringformat:'s' }}%" title="{{ b.day|date:'j M' }}: {{ b.signups }} signups"><span class="ctl-bar-label">{{ b.day|date:"j M" }}</span><span class="ctl-bar-track"><span class="ctl-bar-fill"></span></span><span class="ctl-bar-value">{{ b.signups }}</span></li>{% endfor %}
+    </ul>
+    <div class="ctl-bars-axis" aria-hidden="true"><span>{{ chart.start|date:"j M" }}</span><span>{{ chart.end|date:"j M" }}</span></div>
+  </section>
+  <section class="ctl-card" aria-labelledby="ch-r-h">
+    <div class="ctl-card-header">
+      <div><h2 class="ctl-card-title" id="ch-r-h">Revenue, last 30 days</h2><p class="ctl-card-sub">&#8377;{{ chart.revenue_total|floatformat:"0g" }} in total</p></div>
+    </div>
+    <ul class="ctl-bars ctl-bars-columns ctl-bars-dense">
+      {% for b in chart.bars %}<li class="ctl-bar ctl-bar-ok" style="--value:{{ b.r_h|stringformat:'s' }}%" title="{{ b.day|date:'j M' }}: &#8377;{{ b.revenue|floatformat:'0g' }}"><span class="ctl-bar-label">{{ b.day|date:"j M" }}</span><span class="ctl-bar-track"><span class="ctl-bar-fill"></span></span><span class="ctl-bar-value">&#8377;{{ b.revenue|floatformat:"0g" }}</span></li>{% endfor %}
+    </ul>
+    <div class="ctl-bars-axis" aria-hidden="true"><span>{{ chart.start|date:"j M" }}</span><span>{{ chart.end|date:"j M" }}</span></div>
+  </section>
+</div>
+
+<section class="ctl-card" aria-labelledby="ql-h">
+  <div class="ctl-card-header"><h2 class="ctl-card-title" id="ql-h">Go to</h2></div>
+  <div class="ctl-row">{% for link in quick_links %}<a class="ctl-btn ctl-btn-sm" href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</div>
+</section>
+
+<section class="ctl-card ctl-card-flush" aria-labelledby="act-h">
+  <div class="ctl-card-header">
+    <h2 class="ctl-card-title" id="act-h">Recent panel activity</h2>
+    <a class="ctl-btn ctl-btn-ghost ctl-btn-sm" href="{% url 'control:audit' %}">Full audit log</a>
+  </div>
+  {% if audit_entries %}
+  <div class="ctl-table-wrap">
+    <table class="ctl-table ctl-table-compact">
+      <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Result</th></tr></thead>
+      <tbody>
+      {% for e in audit_entries %}
+        <tr><td class="ctl-nowrap">{{ e.at|date:"j M H:i" }}</td><td>{{ e.actor_email }}</td><td><code>{{ e.action }}</code></td><td class="ctl-truncate">{{ e.target }}</td>
+        <td>{% if e.success %}<span class="ctl-badge ctl-badge-ok">OK</span>{% else %}<span class="ctl-badge ctl-badge-danger">Failed</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="ctl-empty">
+    <svg class="ctl-icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+    <p>No panel activity yet. Sign-ins and changes made here will be listed.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

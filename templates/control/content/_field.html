@@ -1,0 +1,14 @@
+{% firstof field.help_text hint as help %}<div class="ctl-field{% if field.errors %} ctl-field-error{% endif %}">
+  <label class="ctl-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {% if field.field.widget.input_type == "select" %}
+    <select class="ctl-select" name="{{ field.html_name }}" id="{{ field.id_for_label }}"{% if help %} aria-describedby="{{ field.id_for_label }}-help"{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}>
+      {% for value, label in field.field.choices %}<option value="{{ value }}"{% if value == field.value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  {% elif field.field.widget.attrs.rows %}
+    <textarea class="ctl-textarea{% if field.name == 'sections' %} ctl-mono{% endif %}" name="{{ field.html_name }}" id="{{ field.id_for_label }}" rows="{{ field.field.widget.attrs.rows }}"{% if help %} aria-describedby="{{ field.id_for_label }}-help"{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}>{{ field.value|default_if_none:"" }}</textarea>
+  {% else %}
+    <input class="ctl-input" type="text" name="{{ field.html_name }}" id="{{ field.id_for_label }}" value="{{ field.value|default_if_none:"" }}"{% if help %} aria-describedby="{{ field.id_for_label }}-help"{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}>
+  {% endif %}
+  {% if help %}<span class="ctl-help" id="{{ field.id_for_label }}-help">{{ help }}</span>{% endif %}
+  {% for error in field.errors %}<span class="ctl-error" role="alert">{{ error }}</span>{% endfor %}
+</div>

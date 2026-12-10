@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static sitetext %}
 
 {% block page_styles %}
 <link rel="stylesheet" href="{% static 'dashboard/landing/home.css' %}">
@@ -10,13 +10,13 @@
 <div class="landing">
   <section class="landing-intro" aria-labelledby="landing-title">
     <div class="landing-hero-copy">
-      <h1 id="landing-title">Schedule Facebook and Instagram posts in one place</h1>
-      <p>Plan your content, publish to both platforms, and see how each post performs. All from the same workspace.</p>
+      <h1 id="landing-title">{% sitetext "landing.hero.title" %}Schedule Facebook and Instagram posts in one place{% endsitetext %}</h1>
+      <p>{% sitetext "landing.hero.intro" %}Plan your content, publish to both platforms, and see how each post performs. All from the same workspace.{% endsitetext %}</p>
       <div class="landing-actions">
-        <a class="landing-button" href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="landing_hero_trial">Start free trial</a>
-        <a class="landing-button landing-button-secondary" href="#how-it-works">See how it works</a>
+        <a class="landing-button" href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="landing_hero_trial">{% sitetext "landing.hero.cta_trial" %}Start free trial{% endsitetext %}</a>
+        <a class="landing-button landing-button-secondary" href="#how-it-works">{% sitetext "landing.hero.cta_how" %}See how it works{% endsitetext %}</a>
       </div>
-      <p class="landing-trial-note">Try Postzyo free for {{ trial_days }} days. Sign up with Google.</p>
+      <p class="landing-trial-note">{% sitetext "landing.hero.trial_note" %}Try Postzyo free for {{ trial_days }} days. Sign up with Google.{% endsitetext %}</p>
     </div>
     <figure class="landing-preview">
       <picture>
@@ -24,55 +24,55 @@
           srcset="{% static 'dashboard/landing/scheduler-mobile.webp' %}" width="780" height="942">
         <img class="landing-hero-preview" src="{% static 'dashboard/landing/scheduler-desktop.webp' %}"
           width="1384" height="916" fetchpriority="high" decoding="async"
-          alt="Postzyo’s scheduled post form with a sample account, Facebook and Instagram selected, and a caption">
+          alt="{% sitetext_value "landing.hero.image_alt" "Postzyo’s scheduled post form with a sample account, Facebook and Instagram selected, and a caption" %}">
       </picture>
-      <figcaption>Scheduler preview · Sample data</figcaption>
+      <figcaption>{% sitetext "landing.hero.caption" %}Scheduler preview · Sample data{% endsitetext %}</figcaption>
     </figure>
   </section>
 
   <nav class="landing-jump" aria-label="On this page">
-    <a href="#features">Features</a>
-    <a href="#how-it-works">How it works</a>
-    <a href="#pricing">Pricing</a>
-    <a href="#faq">FAQ</a>
+    <a href="#features">{% sitetext "landing.jump.features" %}Features{% endsitetext %}</a>
+    <a href="#how-it-works">{% sitetext "landing.jump.how" %}How it works{% endsitetext %}</a>
+    <a href="#pricing">{% sitetext "landing.jump.pricing" %}Pricing{% endsitetext %}</a>
+    <a href="#faq">{% sitetext "landing.jump.faq" %}FAQ{% endsitetext %}</a>
   </nav>
 
   <section class="landing-feature-section" id="features" aria-labelledby="feature-title">
-    <h2 id="feature-title">From content plan to published post</h2>
+    <h2 id="feature-title">{% sitetext "landing.features.title" %}From content plan to published post{% endsitetext %}</h2>
     <div class="landing-feature-grid">
       <div>
-        <h3>Plan ahead</h3>
-        <p>Draft posts in a monthly calendar. Use tags to organize campaigns and move ideas as plans change.</p>
+        <h3>{% sitetext "landing.features.plan_title" %}Plan ahead{% endsitetext %}</h3>
+        <p>{% sitetext "landing.features.plan_text" %}Draft posts in a monthly calendar. Use tags to organize campaigns and move ideas as plans change.{% endsitetext %}</p>
       </div>
       <div>
-        <h3>Publish to both</h3>
-        <p>Choose a Facebook Page, a linked Instagram account, or both. Check the delivery status for each destination.</p>
+        <h3>{% sitetext "landing.features.publish_title" %}Publish to both{% endsitetext %}</h3>
+        <p>{% sitetext "landing.features.publish_text" %}Choose a Facebook Page, a linked Instagram account, or both. Check the delivery status for each destination.{% endsitetext %}</p>
       </div>
       <div>
-        <h3>See what performs</h3>
-        <p>Review saved insights, compare recent posts, and use profile-specific AI suggestions to plan your next post.</p>
+        <h3>{% sitetext "landing.features.perform_title" %}See what performs{% endsitetext %}</h3>
+        <p>{% sitetext "landing.features.perform_text" %}Review saved insights, compare recent posts, and use profile-specific AI suggestions to plan your next post.{% endsitetext %}</p>
       </div>
     </div>
   </section>
 
   <section class="landing-workflow" id="how-it-works" aria-labelledby="workflow-title">
     <div class="landing-workflow-copy">
-      <h2 id="workflow-title">Queue your first post</h2>
+      <h2 id="workflow-title">{% sitetext "landing.workflow.title" %}Queue your first post{% endsitetext %}</h2>
       <ol class="landing-steps">
         <li>
-          <strong>Connect your accounts</strong>
-          <span>Sign in with Meta and select the Pages and linked Instagram profiles you manage.</span>
+          <strong>{% sitetext "landing.workflow.step1_title" %}Connect your accounts{% endsitetext %}</strong>
+          <span>{% sitetext "landing.workflow.step1_text" %}Sign in with Meta and select the Pages and linked Instagram profiles you manage.{% endsitetext %}</span>
         </li>
         <li>
-          <strong>Choose your content and time</strong>
-          <span>Add a caption and media, select your destinations, and set a time in your local timezone.</span>
+          <strong>{% sitetext "landing.workflow.step2_title" %}Choose your content and time{% endsitetext %}</strong>
+          <span>{% sitetext "landing.workflow.step2_text" %}Add a caption and media, select your destinations, and set a time in your local timezone.{% endsitetext %}</span>
         </li>
         <li>
-          <strong>Check delivery</strong>
-          <span>Follow each destination in the Scheduler from queued to published, or see why it needs attention.</span>
+          <strong>{% sitetext "landing.workflow.step3_title" %}Check delivery{% endsitetext %}</strong>
+          <span>{% sitetext "landing.workflow.step3_text" %}Follow each destination in the Scheduler from queued to published, or see why it needs attention.{% endsitetext %}</span>
         </li>
       </ol>
-      <a class="landing-text-link" href="#account-requirements">Read the account requirements</a>
+      <a class="landing-text-link" href="#account-requirements">{% sitetext "landing.workflow.requirements_link" %}Read the account requirements{% endsitetext %}</a>
     </div>
     <figure class="landing-preview">
       <picture>
@@ -80,82 +80,82 @@
           srcset="{% static 'dashboard/landing/calendar-mobile.webp' %}" width="704" height="776">
         <img class="landing-workflow-preview" src="{% static 'dashboard/landing/calendar-desktop.webp' %}"
           width="1740" height="1266" loading="lazy" decoding="async"
-          alt="Postzyo’s Planning workspace for organizing campaign posts in a calendar">
+          alt="{% sitetext_value "landing.workflow.image_alt" "Postzyo’s Planning workspace for organizing campaign posts in a calendar" %}">
       </picture>
-      <figcaption>Planning preview · Sample data</figcaption>
+      <figcaption>{% sitetext "landing.workflow.caption" %}Planning preview · Sample data{% endsitetext %}</figcaption>
     </figure>
   </section>
 
   <section class="landing-insights" id="analytics" aria-labelledby="insights-title">
-    <h2 id="insights-title">Decide what to post next</h2>
-    <p>Compare recent Facebook and Instagram performance with saved snapshots. Spot stronger formats and posting windows, then turn AI suggestions into ideas for your calendar.</p>
+    <h2 id="insights-title">{% sitetext "landing.insights.title" %}Decide what to post next{% endsitetext %}</h2>
+    <p>{% sitetext "landing.insights.text" %}Compare recent Facebook and Instagram performance with saved snapshots. Spot stronger formats and posting windows, then turn AI suggestions into ideas for your calendar.{% endsitetext %}</p>
   </section>
 
   <section class="landing-pricing" id="pricing" aria-labelledby="pricing-title">
     <div class="landing-section-intro">
-      <h2 id="pricing-title">Choose your billing term</h2>
-      <p>Both plans include scheduling, Planning, Insights, and AI Insights.</p>
+      <h2 id="pricing-title">{% sitetext "landing.pricing.title" %}Choose your billing term{% endsitetext %}</h2>
+      <p>{% sitetext "landing.pricing.intro" %}Both plans include scheduling, Planning, Insights, and AI Insights.{% endsitetext %}</p>
     </div>
     <div class="landing-price-grid">
       <article class="landing-price">
         <h3>{{ plans.monthly.price_label }}</h3>
-        <p>Pay for one month at a time.</p>
-        <a class="landing-button" href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="pricing_monthly_trial" data-pixel-content-name="Monthly Growth">Start free trial</a>
+        <p>{% sitetext "landing.pricing.monthly_text" %}Pay for one month at a time.{% endsitetext %}</p>
+        <a class="landing-button" href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="pricing_monthly_trial" data-pixel-content-name="Monthly Growth">{% sitetext "landing.pricing.monthly_cta" %}Start free trial{% endsitetext %}</a>
       </article>
       <article class="landing-price">
         <h3>{{ plans.yearly.price_label }}</h3>
-        <p>Pay once for a full year of access.</p>
-        <a class="landing-button landing-button-secondary" href="{% url 'pricing' %}" data-pixel-event="ViewContent" data-pixel-source="pricing_yearly_click" data-pixel-content-name="Yearly Scale">Compare plans</a>
+        <p>{% sitetext "landing.pricing.yearly_text" %}Pay once for a full year of access.{% endsitetext %}</p>
+        <a class="landing-button landing-button-secondary" href="{% url 'pricing' %}" data-pixel-event="ViewContent" data-pixel-source="pricing_yearly_click" data-pixel-content-name="Yearly Scale">{% sitetext "landing.pricing.yearly_cta" %}Compare plans{% endsitetext %}</a>
       </article>
     </div>
   </section>
 
   <section class="landing-faq" id="faq" aria-labelledby="faq-title">
     <div>
-      <h2 id="faq-title">Frequently asked questions</h2>
-      <a class="landing-text-link" href="{% url 'help' %}">Get help</a>
+      <h2 id="faq-title">{% sitetext "landing.faq.title" %}Frequently asked questions{% endsitetext %}</h2>
+      <a class="landing-text-link" href="{% url 'help' %}">{% sitetext "landing.faq.help_link" %}Get help{% endsitetext %}</a>
     </div>
     <div class="landing-questions">
       <details id="account-requirements" open>
-        <summary>Which Facebook and Instagram accounts can I connect?</summary>
-        <p>You can connect Facebook Pages you manage and their linked Instagram Business accounts through Meta.</p>
+        <summary>{% sitetext "landing.faq.q1" %}Which Facebook and Instagram accounts can I connect?{% endsitetext %}</summary>
+        <p>{% sitetext "landing.faq.a1" %}You can connect Facebook Pages you manage and their linked Instagram Business accounts through Meta.{% endsitetext %}</p>
       </details>
       <details>
-        <summary>Does Postzyo publish scheduled posts automatically?</summary>
-        <p>Yes. The Scheduler sends due posts and shows a result for each destination. Temporary delays can retry automatically. If a delivery needs verification, the queue flags it so you can check the destination in Meta.</p>
+        <summary>{% sitetext "landing.faq.q2" %}Does Postzyo publish scheduled posts automatically?{% endsitetext %}</summary>
+        <p>{% sitetext "landing.faq.a2" %}Yes. The Scheduler sends due posts and shows a result for each destination. Temporary delays can retry automatically. If a delivery needs verification, the queue flags it so you can check the destination in Meta.{% endsitetext %}</p>
       </details>
       <details>
-        <summary>Can I schedule videos and Reels?</summary>
-        <p>Yes. The Scheduler supports Facebook videos and Instagram Reels. Use supported media and check platform requirements when preparing your post.</p>
+        <summary>{% sitetext "landing.faq.q3" %}Can I schedule videos and Reels?{% endsitetext %}</summary>
+        <p>{% sitetext "landing.faq.a3" %}Yes. The Scheduler supports Facebook videos and Instagram Reels. Use supported media and check platform requirements when preparing your post.{% endsitetext %}</p>
       </details>
       <details>
-        <summary>What does AI Insights use?</summary>
-        <p>Reports use available snapshots and recent post performance from your connected account to suggest ideas and posting strategies.</p>
+        <summary>{% sitetext "landing.faq.q4" %}What does AI Insights use?{% endsitetext %}</summary>
+        <p>{% sitetext "landing.faq.a4" %}Reports use available snapshots and recent post performance from your connected account to suggest ideas and posting strategies.{% endsitetext %}</p>
       </details>
       <details>
-        <summary>What happens when my trial ends?</summary>
-        <p>Choose a paid plan to keep access to the workspace after your {{ trial_days }}-day trial. <a href="{% url 'pricing' %}">See pricing and plan details.</a></p>
+        <summary>{% sitetext "landing.faq.q5" %}What happens when my trial ends?{% endsitetext %}</summary>
+        <p>{% sitetext "landing.faq.a5" %}Choose a paid plan to keep access to the workspace after your {{ trial_days }}-day trial.{% endsitetext %} <a href="{% url 'pricing' %}">{% sitetext "landing.faq.a5_link" %}See pricing and plan details.{% endsitetext %}</a></p>
       </details>
     </div>
   </section>
 
   <section class="landing-close" aria-labelledby="start-title">
-    <h2 id="start-title">Ready to schedule your first post?</h2>
+    <h2 id="start-title">{% sitetext "landing.close.title" %}Ready to schedule your first post?{% endsitetext %}</h2>
     <div class="landing-actions">
-      <a class="landing-button" href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="landing_final_trial">Start free trial</a>
-      <a class="landing-button landing-button-secondary" href="{% url 'login' %}" data-pixel-event="ViewContent" data-pixel-content-name="login_from_final_cta">Log in</a>
+      <a class="landing-button" href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="landing_final_trial">{% sitetext "landing.close.cta_trial" %}Start free trial{% endsitetext %}</a>
+      <a class="landing-button landing-button-secondary" href="{% url 'login' %}" data-pixel-event="ViewContent" data-pixel-content-name="login_from_final_cta">{% sitetext "landing.close.cta_login" %}Log in{% endsitetext %}</a>
     </div>
   </section>
 
   <footer class="landing-footer">
-    <strong>Postzyo</strong>
+    <strong>{% sitetext "landing.footer.brand" %}Postzyo{% endsitetext %}</strong>
     <nav aria-label="Footer">
-      <a href="{% url 'blog_index' %}">Blog</a>
-      <a href="{% url 'privacy_policy' %}">Privacy Policy</a>
-      <a href="{% url 'terms' %}">Terms of Service</a>
-      <a href="{% url 'data_deletion' %}">Data Deletion</a>
-      <a href="{% url 'pricing' %}">Pricing</a>
-      <a href="{% url 'help' %}">Help</a>
+      <a href="{% url 'blog_index' %}">{% sitetext "landing.footer.blog" %}Blog{% endsitetext %}</a>
+      <a href="{% url 'privacy_policy' %}">{% sitetext "landing.footer.privacy" %}Privacy Policy{% endsitetext %}</a>
+      <a href="{% url 'terms' %}">{% sitetext "landing.footer.terms" %}Terms of Service{% endsitetext %}</a>
+      <a href="{% url 'data_deletion' %}">{% sitetext "landing.footer.data_deletion" %}Data Deletion{% endsitetext %}</a>
+      <a href="{% url 'pricing' %}">{% sitetext "landing.footer.pricing" %}Pricing{% endsitetext %}</a>
+      <a href="{% url 'help' %}">{% sitetext "landing.footer.help" %}Help{% endsitetext %}</a>
     </nav>
   </footer>
 </div>

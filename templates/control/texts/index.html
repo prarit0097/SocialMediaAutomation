@@ -1,0 +1,55 @@
+{% extends "control/base.html" %}
+{% block title %}Page text{% endblock %}
+{% block page_title %}Page text{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Change any text on the public pages. Text is shown exactly as typed (no HTML); new lines become line breaks.
+    Placeholders such as <code>{trial_days}</code> shown in the default text are filled in automatically.
+    Saving an empty box or pressing Reset brings back the default. {{ overridden }} of {{ total }} texts are changed.
+    You may be asked for your Authenticator code first; then save again.</p>
+  {% if page_url %}<div class="ctl-page-actions"><a class="ctl-btn" href="{{ page_url }}" target="_blank" rel="noopener">View page <svg class="ctl-icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>{% endif %}
+</div>
+
+<nav class="ctl-tabs" aria-label="Site pages">
+  {% for g in groups %}<a href="?page={{ g.id }}"{% if g.active %} aria-current="page"{% endif %}>{{ g.label }} <span class="ctl-badge">{{ g.count }}</span></a>{% endfor %}
+</nav>
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Search all page text" action="{% url 'control:texts' %}">
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="t-q">Search all page text</label>
+    <input class="ctl-input" id="t-q" type="search" name="q" value="{{ q }}" placeholder="Words on the page or a key">
+  </div>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Search</button>
+  {% if q %}<a class="ctl-btn ctl-btn-ghost" href="{% url 'control:texts' %}">Clear</a>{% endif %}
+</form>
+
+{% for r in rows %}
+<section class="ctl-card" id="t-{{ r.key }}" aria-labelledby="th-{{ forloop.counter }}">
+  <div class="ctl-card-header">
+    <h2 class="ctl-card-title" id="th-{{ forloop.counter }}"><code>{{ r.key }}</code></h2>
+    <div class="ctl-row">{% if r.row %}<span class="ctl-muted ctl-small">by {{ r.row.updated_by|default:"?" }}, {{ r.row.updated_at|date:"Y-m-d H:i" }}</span> <span class="ctl-badge ctl-badge-warn">Changed</span>{% else %}<span class="ctl-badge ctl-badge-neutral">Default</span>{% endif %}</div>
+  </div>
+  <p class="ctl-label ctl-mt-0">Default text</p>
+  <p class="ctl-muted ctl-pre-line">{{ r.default }}</p>
+  <form method="post" action="{% url 'control:texts_save' %}">
+    {% csrf_token %}
+    <input type="hidden" name="key" value="{{ r.key }}">
+    <input type="hidden" name="page" value="{{ group }}">
+    <input type="hidden" name="q" value="{{ q }}">
+    <div class="ctl-field">
+      <label class="ctl-label" for="v-{{ forloop.counter }}">Text shown on the site</label>
+      <textarea class="ctl-textarea" id="v-{{ forloop.counter }}" name="value" rows="{% if r.default|length > 120 %}4{% else %}2{% endif %}" maxlength="{{ max_len }}" placeholder="{{ r.default }}">{{ r.value }}</textarea>
+    </div>
+    <div class="ctl-form-actions ctl-mt-0">
+      <button class="ctl-btn ctl-btn-primary" type="submit" name="action" value="save">Save</button>
+      {% if r.row %}<button class="ctl-btn ctl-btn-danger" type="submit" name="action" value="reset" data-confirm="Reset {{ r.key }} to the default text?">Reset to default</button>{% endif %}
+    </div>
+  </form>
+</section>
+{% empty %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-search"/></svg>
+  <h3>No texts match</h3>
+  <p>Try other words, or pick a page above.</p>
+</div>
+{% endfor %}
+{% endblock %}

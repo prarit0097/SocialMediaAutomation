@@ -1,0 +1,68 @@
+{% extends "control/base.html" %}
+{% block title %}Settings & keys{% endblock %}
+{% block page_title %}Settings &amp; keys{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Panel values override <span class="ctl-mono">.env</span> and apply without a redeploy. Secrets are write-only and shown masked. Changing a value asks for your Authenticator code.</p>
+</div>
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Search settings" action="{% url 'control:settings' %}">
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="s-q">Search settings</label>
+    <input class="ctl-input" type="search" id="s-q" name="q" value="{{ q }}" placeholder="Name or key, e.g. razorpay">
+  </div>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Search</button>
+  {% if q %}<a class="ctl-btn ctl-btn-ghost" href="{% url 'control:settings' %}">Clear</a>{% endif %}
+</form>
+
+{% for group, rows in groups %}
+<section class="ctl-card ctl-card-flush" aria-labelledby="sg-{{ forloop.counter }}">
+  <div class="ctl-card-header"><h2 class="ctl-card-title" id="sg-{{ forloop.counter }}">{{ group }}</h2></div>
+  <div class="ctl-table-wrap">
+    <table class="ctl-table">
+      <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Source</th><th scope="col">Applies</th><th scope="col" class="ctl-actions"><span class="ctl-sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><strong>{{ row.entry.label }}</strong><br><span class="ctl-mono ctl-small ctl-muted">{{ row.entry.key }}</span></td>
+          <td class="{% if row.entry.secret %}ctl-masked {% endif %}ctl-mono ctl-truncate">{{ row.value }}</td>
+          <td>{% if row.overridden %}<span class="ctl-badge ctl-badge-accent" title="Changed {{ row.updated_at|date:'Y-m-d H:i' }}">Panel</span>{% else %}<span class="ctl-badge ctl-badge-neutral">.env</span>{% endif %}</td>
+          <td>{% if row.entry.live %}<span class="ctl-badge ctl-badge-ok">Live</span>{% else %}<span class="ctl-badge ctl-badge-warn">Needs restart</span>{% endif %}</td>
+          <td class="ctl-actions"><a class="ctl-btn ctl-btn-sm" href="{% url 'control:settings_edit' row.entry.key %}" aria-label="Edit {{ row.entry.label }}">Edit</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% empty %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-search"/></svg>
+  <h3>No matches</h3>
+  <p>No editable setting matches "{{ q }}".</p>
+  <a class="ctl-btn" href="{% url 'control:settings' %}">Show all settings</a>
+</div>
+{% endfor %}
+
+{% if readonly %}
+<section class="ctl-card ctl-card-flush" aria-labelledby="ro-h">
+  <div class="ctl-card-header">
+    <div><h2 class="ctl-card-title" id="ro-h">Server-only values</h2>
+    <p class="ctl-card-sub">These stay in <span class="ctl-mono">.env</span> on the server and cannot be changed from the panel. Change them there and redeploy.</p></div>
+  </div>
+  <div class="ctl-table-wrap">
+    <table class="ctl-table ctl-table-compact">
+      <thead><tr><th scope="col">Key</th><th scope="col">Kind</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+        {% for r in readonly %}
+        <tr>
+          <td class="ctl-mono">{{ r.key }}</td>
+          <td class="ctl-muted">{{ r.kind }}</td>
+          <td>{% if r.set %}<span class="ctl-badge ctl-badge-ok">Set</span>{% else %}<span class="ctl-badge ctl-badge-neutral">Not set</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

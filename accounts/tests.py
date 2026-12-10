@@ -334,28 +334,21 @@ class LoginHardeningTests(TestCase):
     def setUp(self):
         cache.clear()
 
-    def test_admin_login_is_locked_after_repeated_failures(self):
-        get_user_model().objects.create_superuser(username="boss", email="boss@example.com", password="pass12345")
+    def test_login_is_locked_after_repeated_failures(self):
+        get_user_model().objects.create_user(username="boss", email="boss@example.com", password="pass12345")
         for _ in range(3):
-            self.client.post("/admin/login/", {"username": "boss", "password": "wrong"})
+            self.client.post("/login/", {"username": "boss", "password": "wrong"})
 
-        response = self.client.post("/admin/login/?next=/admin/", {"username": "boss", "password": "pass12345"})
+        response = self.client.post("/login/", {"username": "boss", "password": "pass12345"})
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Too many failed login attempts")
         self.assertNotIn("_auth_user_id", self.client.session)
 
-    def test_admin_login_rejects_non_staff_and_admits_staff(self):
-        get_user_model().objects.create_user(username="plain", password="pass12345")
-        get_user_model().objects.create_superuser(username="boss2", email="b2@example.com", password="pass12345")
-
-        denied = self.client.post("/admin/login/?next=/admin/", {"username": "plain", "password": "pass12345"})
-        self.assertEqual(denied.status_code, 200)
-        self.assertNotIn("_auth_user_id", self.client.session)
-
-        ok = self.client.post("/admin/login/?next=/admin/", {"username": "boss2", "password": "pass12345"})
-        self.assertEqual(ok.status_code, 302)
-        self.assertEqual(ok.url, "/admin/")
+    def test_stock_django_admin_is_disabled(self):
+        # Replaced by the owner control panel; /admin/ must not exist at all.
+        self.assertEqual(self.client.get("/admin/").status_code, 404)
+        self.assertEqual(self.client.get("/admin/login/").status_code, 404)
 
     def test_login_honors_safe_next_and_ignores_external_next(self):
         get_user_model().objects.create_user(username="nexter", password="pass12345")

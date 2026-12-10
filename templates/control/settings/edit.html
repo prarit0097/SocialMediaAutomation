@@ -1,0 +1,64 @@
+{% extends "control/base.html" %}
+{% block title %}{{ entry.label }}{% endblock %}
+{% block page_title %}{{ entry.label }}{% endblock %}
+{% block content %}
+<nav class="ctl-breadcrumbs" aria-label="Breadcrumb"><a href="{% url 'control:settings' %}">Settings &amp; keys</a><span aria-hidden="true">/</span><span aria-current="page">{{ entry.label }}</span></nav>
+{% if entry.help %}<div class="ctl-page-header"><p>{{ entry.help }}</p></div>{% endif %}
+
+<div class="ctl-grid ctl-grid-2">
+  <section class="ctl-card" aria-labelledby="cur-h">
+    <div class="ctl-card-header"><h2 class="ctl-card-title" id="cur-h">Current</h2></div>
+    <dl class="ctl-dl">
+      <dt>Key</dt><dd class="ctl-mono">{{ entry.key }}</dd>
+      <dt>Section</dt><dd>{{ entry.group }}</dd>
+      <dt>Current value</dt><dd class="ctl-mono">{{ current }}</dd>
+      <dt>.env value</dt><dd class="ctl-mono">{{ env }}</dd>
+      <dt>Source</dt><dd>{% if overridden %}<span class="ctl-badge ctl-badge-accent">Panel</span> <span class="ctl-muted ctl-small">changed {{ overridden.updated_at|date:"Y-m-d H:i" }}{% if overridden.updated_by %} by {{ overridden.updated_by }}{% endif %}</span>{% else %}<span class="ctl-badge ctl-badge-neutral">.env</span>{% endif %}</dd>
+      <dt>Applies</dt><dd>{% if entry.live %}<span class="ctl-badge ctl-badge-ok">Live</span> on the next request or task{% else %}<span class="ctl-badge ctl-badge-warn">Needs restart</span> of the web app{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section class="ctl-card" aria-labelledby="chg-h">
+    <div class="ctl-card-header"><h2 class="ctl-card-title" id="chg-h">{% if entry.secret %}Set a new value{% else %}Change value{% endif %}</h2></div>
+    {% if error %}<div class="ctl-alert ctl-alert-error" role="alert" id="value-error">{{ error }}</div>{% endif %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      <div class="ctl-field{% if error %} ctl-field-error{% endif %}">
+        <label class="ctl-label" for="id_value">{{ entry.label }}</label>
+        {% if entry.secret %}
+          <input class="ctl-input" type="password" name="value" id="id_value" value="" autocomplete="new-password" spellcheck="false" aria-describedby="value-help"{% if error %} aria-invalid="true"{% endif %}>
+          <span class="ctl-help" id="value-help">Write-only: the saved value is never shown again.</span>
+        {% elif entry.type == "bool" %}
+          <select class="ctl-select" name="value" id="id_value">
+            <option value="true"{% if form_value == "true" %} selected{% endif %}>On</option>
+            <option value="false"{% if form_value == "false" %} selected{% endif %}>Off</option>
+          </select>
+        {% elif entry.type == "choice" %}
+          <select class="ctl-select" name="value" id="id_value">
+            {% for c in entry.choices %}<option value="{{ c }}"{% if form_value == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+        {% elif entry.type == "int" %}
+          <input class="ctl-input" type="number" name="value" id="id_value" value="{{ form_value }}" min="{{ entry.min }}"{% if entry.max is not None %} max="{{ entry.max }}"{% endif %}{% if error %} aria-invalid="true"{% endif %}>
+        {% else %}
+          <input class="ctl-input" type="text" name="value" id="id_value" value="{{ form_value }}" maxlength="2000" autocomplete="off" spellcheck="false"{% if entry.type == "int_list" or entry.type == "list" %} aria-describedby="value-help"{% endif %}{% if error %} aria-invalid="true"{% endif %}>
+          {% if entry.type == "int_list" or entry.type == "list" %}<span class="ctl-help" id="value-help">Separate values with commas.</span>{% endif %}
+        {% endif %}
+      </div>
+      <div class="ctl-form-actions"><button class="ctl-btn ctl-btn-primary" type="submit">Save</button><a class="ctl-btn ctl-btn-ghost" href="{% url 'control:settings' %}">Cancel</a></div>
+    </form>
+  </section>
+</div>
+
+{% if overridden %}
+<section class="ctl-danger-zone" aria-labelledby="rs-h">
+  <h2 id="rs-h">Reset</h2>
+  <p class="ctl-muted">Remove the panel value and go back to the <span class="ctl-mono">.env</span> value.</p>
+  <form method="post" data-confirm="Reset {{ entry.label }} to the .env value?">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reset">
+    <button class="ctl-btn ctl-btn-danger" type="submit">Reset to .env value</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

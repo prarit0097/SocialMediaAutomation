@@ -1,20 +1,21 @@
 {% extends 'base.html' %}
+{% load sitetext %}
 {% block content %}
 <section class="card compact login-card">
-  <p class="eyebrow">Welcome back</p>
-  <h1>Log in to Postzyo</h1>
-  <p class="hero-copy">Sign in to manage connected pages, scheduling, and insights from your Postzyo workspace.</p>
+  <p class="eyebrow">{% sitetext "login.eyebrow" %}Welcome back{% endsitetext %}</p>
+  <h1>{% sitetext "login.title" %}Log in to Postzyo{% endsitetext %}</h1>
+  <p class="hero-copy">{% sitetext "login.intro" %}Sign in to manage connected pages, scheduling, and insights from your Postzyo workspace.{% endsitetext %}</p>
   <ul class="login-points">
-    <li>Account connection and Meta sync status</li>
-    <li>Publishing queue and retry actions</li>
-    <li>Cross-platform page performance review</li>
+    <li>{% sitetext "login.point1" %}Account connection and Meta sync status{% endsitetext %}</li>
+    <li>{% sitetext "login.point2" %}Publishing queue and retry actions{% endsitetext %}</li>
+    <li>{% sitetext "login.point3" %}Cross-platform page performance review{% endsitetext %}</li>
   </ul>
   <form method="post" class="form-grid">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
     {% if google_signup_ready %}
       <div class="login-social-priority">
-        <a class="btn google-auth-btn google-auth-btn-priority" href="{% url 'google_signup_start' %}" aria-label="Continue with Google" data-pixel-event="Lead" data-pixel-custom-event="GoogleSignupStart" data-pixel-source="login_page_google">
+        <a class="btn google-auth-btn google-auth-btn-priority" href="{% url 'google_signup_start' %}" aria-label="{% sitetext_value "login.google_aria" "Continue with Google" %}" data-pixel-event="Lead" data-pixel-custom-event="GoogleSignupStart" data-pixel-source="login_page_google">
           <span class="google-auth-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" role="img" focusable="false">
               <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-5.9-2.7-5.9-6s2.6-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.2 14.6 2.4 12 2.4 6.9 2.4 2.8 6.5 2.8 11.6S6.9 20.8 12 20.8c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12z"/>
@@ -23,18 +24,18 @@
               <path fill="#34A853" d="M2.8 16.1l3.3-2.6c-.2-.6-.4-1.2-.4-1.9 0-.7.1-1.3.4-1.9L2.8 7.1c-.7 1.3-1.1 2.8-1.1 4.5s.4 3.2 1.1 4.5z"/>
             </svg>
           </span>
-          <span>Continue with Google</span>
-          <small class="google-reco-pill">Recommended</small>
+          <span>{% sitetext "login.google_button" %}Continue with Google{% endsitetext %}</span>
+          <small class="google-reco-pill">{% sitetext "login.google_pill" %}Recommended{% endsitetext %}</small>
         </a>
-        <p class="google-auth-hint">Fast and secure sign-in with your Google account.</p>
+        <p class="google-auth-hint">{% sitetext "login.google_hint" %}Fast and secure sign-in with your Google account.{% endsitetext %}</p>
       </div>
-      <div class="login-divider"><span>or use username and password</span></div>
+      <div class="login-divider"><span>{% sitetext "login.divider" %}or use username and password{% endsitetext %}</span></div>
     {% else %}
-      <small class="form-note">Google sign-in is temporarily unavailable. Please try again later or contact support from the Help page.</small>
+      <small class="form-note">{% sitetext "login.google_unavailable" %}Google sign-in is temporarily unavailable. Please try again later or contact support from the Help page.{% endsitetext %}</small>
     {% endif %}
     {{ form.as_p }}
-    <button type="submit">Login</button>
-    <small class="form-note">New here? <a href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="login_create_account_link">Create account</a></small>
+    <button type="submit">{% sitetext "login.submit" %}Login{% endsitetext %}</button>
+    <small class="form-note">{% sitetext "login.new_here" %}New here?{% endsitetext %} <a href="{% url 'signup' %}" data-pixel-event="Lead" data-pixel-source="login_create_account_link">{% sitetext "login.create_account" %}Create account{% endsitetext %}</a></small>
   </form>
 </section>
 {% endblock %}

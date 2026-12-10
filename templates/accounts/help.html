@@ -1,27 +1,28 @@
 {% extends 'base.html' %}
+{% load sitetext %}
 {% block content %}
 
 <section class="card hero-card hero-split help-hero">
   <div class="hero-main">
-    <p class="eyebrow">Postzyo Help Desk</p>
-    <h1>Get support without leaving your workflow.</h1>
-    <p class="hero-copy">Send account, Meta connection, scheduling, analytics, billing, or access questions to the Postzyo support desk. Include enough context so the team can respond with the right next step.</p>
+    <p class="eyebrow">{% sitetext "help.hero.eyebrow" %}Postzyo Help Desk{% endsitetext %}</p>
+    <h1>{% sitetext "help.hero.title" %}Get support without leaving your workflow.{% endsitetext %}</h1>
+    <p class="hero-copy">{% sitetext "help.hero.intro" %}Send account, Meta connection, scheduling, analytics, billing, or access questions to the Postzyo support desk. Include enough context so the team can respond with the right next step.{% endsitetext %}</p>
     <div class="hero-pill-row">
-      <span class="hero-pill">24-hour response window</span>
-      <span class="hero-pill">Account-aware guidance</span>
-      <span class="hero-pill">Meta + billing support</span>
+      <span class="hero-pill">{% sitetext "help.hero.pill1" %}24-hour response window{% endsitetext %}</span>
+      <span class="hero-pill">{% sitetext "help.hero.pill2" %}Account-aware guidance{% endsitetext %}</span>
+      <span class="hero-pill">{% sitetext "help.hero.pill3" %}Meta + billing support{% endsitetext %}</span>
     </div>
   </div>
   <aside class="hero-rail">
     <div class="hero-stat">
-      <span class="hero-stat-label">Useful details</span>
-      <strong>Page URL, account ID, error text</strong>
-      <p>Adding these details helps support diagnose the issue faster.</p>
+      <span class="hero-stat-label">{% sitetext "help.hero.stat1_label" %}Useful details{% endsitetext %}</span>
+      <strong>{% sitetext "help.hero.stat1_value" %}Page URL, account ID, error text{% endsitetext %}</strong>
+      <p>{% sitetext "help.hero.stat1_text" %}Adding these details helps support diagnose the issue faster.{% endsitetext %}</p>
     </div>
     <div class="hero-stat">
-      <span class="hero-stat-label">What happens next</span>
-      <strong>Review, diagnose, respond</strong>
-      <p>Your request goes to the Postzyo support desk with the context you provide in the form.</p>
+      <span class="hero-stat-label">{% sitetext "help.hero.stat2_label" %}What happens next{% endsitetext %}</span>
+      <strong>{% sitetext "help.hero.stat2_value" %}Review, diagnose, respond{% endsitetext %}</strong>
+      <p>{% sitetext "help.hero.stat2_text" %}Your request goes to the Postzyo support desk with the context you provide in the form.{% endsitetext %}</p>
     </div>
   </aside>
 </section>
@@ -30,9 +31,9 @@
 <section class="card help-success-card" role="status" aria-live="polite">
   <div class="help-success-icon" aria-hidden="true">OK</div>
   <div>
-    <p class="eyebrow">Request Received</p>
-    <h2>Thank you. Our support team will review your request and contact you within 24 hours.</h2>
-    <p class="section-copy">Please keep an eye on the email address you provided. If the issue is urgent, include the affected Postzyo account email and the exact page where the issue happened.</p>
+    <p class="eyebrow">{% sitetext "help.success.eyebrow" %}Request Received{% endsitetext %}</p>
+    <h2>{% sitetext "help.success.title" %}Thank you. Our support team will review your request and contact you within 24 hours.{% endsitetext %}</h2>
+    <p class="section-copy">{% sitetext "help.success.text" %}Please keep an eye on the email address you provided. If the issue is urgent, include the affected Postzyo account email and the exact page where the issue happened.{% endsitetext %}</p>
   </div>
 </section>
 {% endif %}
@@ -41,9 +42,9 @@
   <article class="card help-form-card">
     <div class="section-head">
       <div>
-        <p class="eyebrow">Submit a Request</p>
-        <h2>Tell us what you need help with.</h2>
-        <p class="section-copy">The form response will be sent to the Postzyo support mailbox with your reply email attached.</p>
+        <p class="eyebrow">{% sitetext "help.form.eyebrow" %}Submit a Request{% endsitetext %}</p>
+        <h2>{% sitetext "help.form.title" %}Tell us what you need help with.{% endsitetext %}</h2>
+        <p class="section-copy">{% sitetext "help.form.intro" %}The form response will be sent to the Postzyo support mailbox with your reply email attached.{% endsitetext %}</p>
       </div>
     </div>
 
@@ -80,19 +81,19 @@
         {{ form.message }}
         {{ form.message.errors }}
       </label>
-      <button type="submit">Submit Help Request</button>
-      <small class="form-note">We use your email only to respond to this request. Do not include passwords, OTPs, payment card numbers, or private access tokens.</small>
+      <button type="submit">{% sitetext "help.form.submit" %}Submit Help Request{% endsitetext %}</button>
+      <small class="form-note">{% sitetext "help.form.note" %}We use your email only to respond to this request. Do not include passwords, OTPs, payment card numbers, or private access tokens.{% endsitetext %}</small>
     </form>
   </article>
 
   <aside class="card accent-card help-side-card">
-    <p class="eyebrow">Before You Submit</p>
-    <h2>Faster support starts with clear context.</h2>
+    <p class="eyebrow">{% sitetext "help.tips.eyebrow" %}Before You Submit{% endsitetext %}</p>
+    <h2>{% sitetext "help.tips.title" %}Faster support starts with clear context.{% endsitetext %}</h2>
     <ul class="info-list">
-      <li>For Meta connection issues, include the Facebook Page or Instagram profile name.</li>
-      <li>For scheduler issues, include scheduled time, platform, and any visible error.</li>
-      <li>For billing issues, include plan type and checkout status.</li>
-      <li>For analytics or AI issues, include the connected account ID shown in Postzyo.</li>
+      <li>{% sitetext "help.tips.item1" %}For Meta connection issues, include the Facebook Page or Instagram profile name.{% endsitetext %}</li>
+      <li>{% sitetext "help.tips.item2" %}For scheduler issues, include scheduled time, platform, and any visible error.{% endsitetext %}</li>
+      <li>{% sitetext "help.tips.item3" %}For billing issues, include plan type and checkout status.{% endsitetext %}</li>
+      <li>{% sitetext "help.tips.item4" %}For analytics or AI issues, include the connected account ID shown in Postzyo.{% endsitetext %}</li>
     </ul>
   </aside>
 </section>
@@ -100,35 +101,35 @@
 <section class="card help-faq-card">
   <div class="section-head lp-section-center">
     <div>
-      <p class="eyebrow">FAQ</p>
-      <h2>Common Postzyo questions.</h2>
-      <p class="section-copy">These answers cover the workflows most users ask about first.</p>
+      <p class="eyebrow">{% sitetext "help.faq.eyebrow" %}FAQ{% endsitetext %}</p>
+      <h2>{% sitetext "help.faq.title" %}Common Postzyo questions.{% endsitetext %}</h2>
+      <p class="section-copy">{% sitetext "help.faq.intro" %}These answers cover the workflows most users ask about first.{% endsitetext %}</p>
     </div>
   </div>
   <div class="lp-faq-grid help-faq-grid">
     <details class="lp-faq-item" open>
-      <summary>Why do I need to connect Facebook before Instagram?</summary>
-      <p>Instagram Business profiles are discovered through linked Facebook Pages. Connect the Facebook Page that owns or manages the Instagram profile, then refresh the account list.</p>
+      <summary>{% sitetext "help.faq.q1" %}Why do I need to connect Facebook before Instagram?{% endsitetext %}</summary>
+      <p>{% sitetext "help.faq.a1" %}Instagram Business profiles are discovered through linked Facebook Pages. Connect the Facebook Page that owns or manages the Instagram profile, then refresh the account list.{% endsitetext %}</p>
     </details>
     <details class="lp-faq-item">
-      <summary>Why is an old account row marked stale?</summary>
-      <p>Postzyo only allows scheduling through accounts refreshed in the latest reconnect window. Reconnect Meta assets when Health warns about stale profiles or invalid tokens.</p>
+      <summary>{% sitetext "help.faq.q2" %}Why is an old account row marked stale?{% endsitetext %}</summary>
+      <p>{% sitetext "help.faq.a2" %}Postzyo only allows scheduling through accounts refreshed in the latest reconnect window. Reconnect Meta assets when Health warns about stale profiles or invalid tokens.{% endsitetext %}</p>
     </details>
     <details class="lp-faq-item">
-      <summary>What happens after my trial expires?</summary>
-      <p>Expired users are routed to the Subscription page. Complete a monthly or yearly Razorpay payment to reactivate app access.</p>
+      <summary>{% sitetext "help.faq.q3" %}What happens after my trial expires?{% endsitetext %}</summary>
+      <p>{% sitetext "help.faq.a3" %}Expired users are routed to the Subscription page. Complete a monthly or yearly Razorpay payment to reactivate app access.{% endsitetext %}</p>
     </details>
     <details class="lp-faq-item">
-      <summary>Why are insights sometimes not instant?</summary>
-      <p>Insights are snapshot-backed. If a profile has no fresh snapshot, Postzyo queues a background refresh so the dashboard stays responsive instead of waiting on slow Meta API calls.</p>
+      <summary>{% sitetext "help.faq.q4" %}Why are insights sometimes not instant?{% endsitetext %}</summary>
+      <p>{% sitetext "help.faq.a4" %}Insights are snapshot-backed. If a profile has no fresh snapshot, Postzyo queues a background refresh so the dashboard stays responsive instead of waiting on slow Meta API calls.{% endsitetext %}</p>
     </details>
     <details class="lp-faq-item">
-      <summary>Can failed posts recover automatically?</summary>
-      <p>Transient Meta errors, media readiness delays, and throttling are retried with backoff. Permanent token or permission errors require reconnecting the affected Meta account.</p>
+      <summary>{% sitetext "help.faq.q5" %}Can failed posts recover automatically?{% endsitetext %}</summary>
+      <p>{% sitetext "help.faq.a5" %}Transient Meta errors, media readiness delays, and throttling are retried with backoff. Permanent token or permission errors require reconnecting the affected Meta account.{% endsitetext %}</p>
     </details>
     <details class="lp-faq-item">
-      <summary>Which details should I include for billing support?</summary>
-      <p>Share your Postzyo account email, selected plan, Razorpay checkout status, and approximate payment time. Do not share card numbers, UPI PINs, OTPs, or passwords.</p>
+      <summary>{% sitetext "help.faq.q6" %}Which details should I include for billing support?{% endsitetext %}</summary>
+      <p>{% sitetext "help.faq.a6" %}Share your Postzyo account email, selected plan, Razorpay checkout status, and approximate payment time. Do not share card numbers, UPI PINs, OTPs, or passwords.{% endsitetext %}</p>
     </details>
   </div>
 </section>

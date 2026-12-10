@@ -1,0 +1,59 @@
+{% extends "control/base.html" %}
+{% block title %}Users{% endblock %}
+{% block page_title %}Users{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Everyone who has signed up, newest first. Open a user to change their plan or account.</p>
+  <div class="ctl-page-actions"><a class="ctl-btn" href="?{% if qs_nopage %}{{ qs_nopage }}&amp;{% endif %}export=csv">Export CSV</a></div>
+</div>
+
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Filter users">
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="q">Search</label>
+    <input class="ctl-input" type="search" id="q" name="q" value="{{ q }}" placeholder="Email or name">
+  </div>
+  <div class="ctl-field">
+    <label class="ctl-label" for="filter">Show</label>
+    <select class="ctl-select" id="filter" name="filter">
+      <option value="">All users</option>
+      <option value="paid"{% if flt == "paid" %} selected{% endif %}>Active paid plan</option>
+      <option value="trial"{% if flt == "trial" %} selected{% endif %}>On trial</option>
+      <option value="expired"{% if flt == "expired" %} selected{% endif %}>Expired</option>
+      <option value="complimentary"{% if flt == "complimentary" %} selected{% endif %}>Free access (grants)</option>
+      <option value="inactive"{% if flt == "inactive" %} selected{% endif %}>Login disabled</option>
+    </select>
+  </div>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Apply</button>
+  {% if q or flt %}<a class="ctl-btn ctl-btn-ghost" href="?">Clear</a>{% endif %}
+</form>
+
+{% if page.object_list %}
+<div class="ctl-table-wrap">
+  <table class="ctl-table">
+    <thead><tr><th scope="col">Email</th><th scope="col">Name</th><th scope="col">Joined</th><th scope="col">Last login</th><th scope="col">Plan</th><th scope="col">Expires</th><th scope="col" class="ctl-num">Accounts</th><th scope="col" class="ctl-num">Posts</th><th scope="col">Login</th></tr></thead>
+    <tbody>
+    {% for u in page.object_list %}
+      <tr>
+        <td><a href="{% url 'control:users_detail' u.pk %}">{{ u.email|default:u.username }}</a>{% if u.full_access %} <span class="ctl-badge ctl-badge-accent">Free access</span>{% endif %}</td>
+        <td>{{ u.get_full_name|default:"-" }}</td>
+        <td class="ctl-nowrap">{{ u.date_joined|date:"d M Y" }}</td>
+        <td class="ctl-nowrap">{{ u.last_login|date:"d M Y H:i"|default:"Never" }}</td>
+        <td>{{ u.profile.subscription_plan|default:"-" }}</td>
+        <td class="ctl-nowrap">{% if u.profile.subscription_expires_on %}{% if u.profile.subscription_expires_on < today %}<span class="ctl-badge ctl-badge-danger">{{ u.profile.subscription_expires_on|date:"d M Y" }}</span>{% else %}{{ u.profile.subscription_expires_on|date:"d M Y" }}{% endif %}{% else %}-{% endif %}</td>
+        <td class="ctl-num">{{ u.accounts_count }}</td>
+        <td class="ctl-num">{{ u.posts_count }}</td>
+        <td>{% if u.is_active %}<span class="ctl-badge ctl-badge-ok">Active</span>{% else %}<span class="ctl-badge ctl-badge-danger">Disabled</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-search"/></svg>
+  <h3>No users match</h3>
+  <p>Try a different search or show all users.</p>
+</div>
+{% endif %}
+{% include "control/users/_pager.html" %}
+{% endblock %}

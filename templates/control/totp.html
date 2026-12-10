@@ -1,0 +1,13 @@
+{% extends "control/auth_base.html" %}
+{% block title %}Verification code{% endblock %}
+{% block auth %}
+  <div class="ctl-auth-icon" aria-hidden="true"><svg class="ctl-icon"><use href="#i-phone"/></svg></div>
+  <h1>Enter your code</h1>
+  <p class="ctl-muted">Open your Authenticator app for <strong>{{ email }}</strong>. A backup code also works.</p>
+  {% if error %}<div class="ctl-alert ctl-alert-error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post">{% csrf_token %}
+    <label class="ctl-label" for="code">6-digit code</label>
+    <input class="ctl-input ctl-code" id="code" name="code" placeholder="······" autocomplete="one-time-code" autofocus required maxlength="20">
+    <button class="ctl-btn ctl-btn-primary ctl-btn-block" type="submit">Verify</button>
+  </form>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "control/base.html" %}
+{% block title %}Leads{% endblock %}
+{% block page_title %}Leads{% endblock %}
+{% block content %}
+<div class="ctl-page-header">
+  <p>Contact details left with the landing page assistant, newest first.</p>
+  <div class="ctl-page-actions"><a class="ctl-btn" href="?{% if qs_nopage %}{{ qs_nopage }}&amp;{% endif %}export=csv">Export CSV</a></div>
+</div>
+<form method="get" class="ctl-toolbar ctl-filters" role="search" aria-label="Search leads">
+  <div class="ctl-field ctl-field-grow">
+    <label class="ctl-label" for="l-q">Search</label>
+    <input class="ctl-input" type="search" id="l-q" name="q" value="{{ q }}" placeholder="Name or email">
+  </div>
+  <button class="ctl-btn ctl-btn-primary" type="submit">Search</button>
+  {% if q %}<a class="ctl-btn ctl-btn-ghost" href="?">Clear</a>{% endif %}
+</form>
+{% if page.object_list %}
+<div class="ctl-table-wrap">
+  <table class="ctl-table">
+    <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Received</th><th scope="col" class="ctl-actions"><span class="ctl-sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for l in page.object_list %}
+      <tr><td>{{ l.name|default:"-" }}</td><td>{{ l.email }}</td><td class="ctl-nowrap">{{ l.created_at|date:"d M Y H:i" }}</td>
+        <td class="ctl-actions"><form method="post" action="{% url 'control:leads_delete' l.pk %}" data-confirm="Delete the lead from {{ l.email }}? This cannot be undone.">{% csrf_token %}<button class="ctl-btn ctl-btn-danger ctl-btn-sm" type="submit" aria-label="Delete lead {{ l.email }}">Delete</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="ctl-empty">
+  <svg class="ctl-icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+  <h3>{% if q %}No leads match{% else %}No leads yet{% endif %}</h3>
+  <p>Leads from the landing page assistant appear here.</p>
+</div>
+{% endif %}
+{% include "control/users/_pager.html" %}
+{% endblock %}
