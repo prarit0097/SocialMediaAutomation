@@ -4205,7 +4205,8 @@ pre {
 
 .subscription-pay-btn.is-yearly-highlight {
   position: relative;
-  animation: yearlyPulse 1.6s ease-in-out infinite;
+  /* Finite pulse: stops within 5s (WCAG 2.2.2). */
+  animation: yearlyPulse 1.6s ease-in-out 3;
   box-shadow: 0 0 0 rgba(191, 110, 62, 0.35);
 }
 
@@ -4702,5 +4703,15 @@ pre {
 @media (max-width: 860px) {
   .insight-alert-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

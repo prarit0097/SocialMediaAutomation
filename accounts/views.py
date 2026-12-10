@@ -91,6 +91,7 @@ def _legal_page_context(page_key: str) -> dict:
     pages = {
         "privacy_policy": {
             "eyebrow": "Legal | Privacy",
+            "last_updated": "10 December 2026",
             "title": "Privacy Policy",
             "intro": "This policy explains how Postzyo collects, uses, stores, and protects account, scheduling, and analytics data when users access the platform.",
             "sections": [
@@ -118,7 +119,7 @@ def _legal_page_context(page_key: str) -> dict:
                     "heading": "How We Protect Information",
                     "points": [
                         "Sensitive Meta access tokens are stored in encrypted form inside the application data layer.",
-                        "Production deployments are intended to run behind HTTPS with secure cookie, HSTS, and reverse-proxy protections enabled.",
+                        "Postzyo is served over HTTPS, with secure cookies and HSTS enabled.",
                         "Operational access is restricted to authorized users and infrastructure administrators responsible for support, reliability, and security.",
                     ],
                 },
@@ -142,6 +143,7 @@ def _legal_page_context(page_key: str) -> dict:
         },
         "terms": {
             "eyebrow": "Legal | Terms",
+            "last_updated": "10 December 2026",
             "title": "Terms of Service",
             "intro": "These terms govern access to Postzyo, including Meta connection workflows, social publishing automation, analytics storage, and AI-assisted recommendations.",
             "sections": [
@@ -175,16 +177,34 @@ def _legal_page_context(page_key: str) -> dict:
                     ],
                 },
                 {
+                    "heading": "Free Trial, Billing and Refunds",
+                    "points": [
+                        "New accounts receive a free trial. No payment is required to start it, and access is locked when it ends until a paid plan is purchased.",
+                        "Paid plans are prepaid for a fixed term (monthly or yearly) at the prices shown on the Pricing page, charged in Indian Rupees through Razorpay.",
+                        "Plans do not renew automatically. Access continues until the end of the paid term, and you can buy a new term at any time to continue.",
+                        "All payments are non-refundable, including for partially used terms, unless a refund is required by applicable law.",
+                        "If a payment is charged twice or charged without activating your plan, contact support with the payment ID and we will correct or refund the duplicate charge.",
+                    ],
+                },
+                {
                     "heading": "Termination",
                     "points": [
                         "Access may be suspended or terminated if a user violates these terms, abuses the service, or creates security, legal, or platform risk.",
                         "Users may stop using the service at any time and may request account-related data deletion through the published deletion workflow.",
                     ],
                 },
+                {
+                    "heading": "Governing Law",
+                    "points": [
+                        "These terms are governed by the laws of India, and disputes are subject to the jurisdiction of the courts of India.",
+                        "We may update these terms. The date at the top of this page shows when they last changed, and continued use after a change means you accept the updated terms.",
+                    ],
+                },
             ],
         },
         "data_deletion": {
             "eyebrow": "Legal | Data Deletion",
+            "last_updated": "19 November 2026",
             "title": "User Data Deletion",
             "intro": "Postzyo provides a documented process for requesting deletion of user-linked account data, Meta connection records, and related workspace information.",
             "sections": [

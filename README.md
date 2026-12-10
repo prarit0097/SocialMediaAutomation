@@ -209,7 +209,6 @@ bash deploy/prod/update_on_vps.sh
 ```
 
 ## 10) Notes
-- Existing legacy Node directories (`backend/`, `frontend/`) are not used by this Django app.
 - For production, complete Meta App Review for required permissions.
 - Keep `DEBUG=False` and strong secrets in production.
 

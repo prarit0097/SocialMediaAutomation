@@ -14,6 +14,13 @@ Primary Git repository: `https://github.com/prarit0097/SocialMediaAutomation`
 - Real Facebook and Instagram posting from staging remains pending verification. The release rehearsal is documented in [the staging publishing checklist](docs/staging-social-publishing-release-rehearsal.md). Record a public permalink for each approved test destination when that check is completed.
 - The paused SEO campaign's placement counts, editorial queue and remaining work are in the [campaign checkpoint](docs/seo-campaign.md#paused-checkpoint).
 
+## December 10, 2026 Cleanup
+
+- The release branch `codex/postzyo-publishing-technical-seo` was fast-forwarded into `main`, so `main` matches the deployed code. Deploy from `main` from now on.
+- The unused legacy Node `backend/` and `frontend/` directories were removed.
+- Login and signup copy, the Terms of Service, legal-page dates and the Pay Yearly animation were updated (see Landing Page and Subscription).
+- Still open: real Facebook and Instagram posting from staging, `RAZORPAY_VERIFY_CAPTURE` (left `False` until auto-capture is confirmed), published plan limits, and the gevent insights worker memory follow-up.
+
 ## Core Outcomes
 - Connect and refresh Facebook Pages and linked Instagram accounts through Meta OAuth.
 - Store connected account metadata and encrypted page access tokens.
@@ -44,7 +51,7 @@ What it shows:
 - simple step flow explaining setup to analytics journey
 - the homepage leads with the trial and a link to the workflow, then explains planning, per-platform publishing status, and Insights. Section links jump to features, workflow, pricing, and FAQ. The footer links to pricing, help, and legal pages.
 - pricing section aligned with app billing: exactly 2 cards (`INR 6,000 / month` and `INR 70,000 / year`)
-- public legal pages for Meta compliance: `Privacy Policy`, `Terms of Service`, and `User Data Deletion` available at `/privacy-policy/`, `/terms/`, and `/data-deletion/`
+- public legal pages for Meta compliance: `Privacy Policy`, `Terms of Service`, and `User Data Deletion` available at `/privacy-policy/`, `/terms/`, and `/data-deletion/`. Each shows a last-updated date. Terms cover the free trial, prepaid non-renewing plans, a no-refund rule (except duplicate or failed-activation charges and where law requires) and Indian governing law
 - legal/deletion support mailbox on public compliance pages is driven by `HELP_SUPPORT_EMAIL` (currently `1995praritsidana@gmail.com`)
 - public Help page at `/help/` includes FAQ plus a structured support form without exposing the private support mailbox in the UI; submitted requests are emailed to `HELP_SUPPORT_EMAIL` (currently `1995praritsidana@gmail.com`) and users see a professional 24-hour response confirmation after submission
 - shared site template loads Meta Pixel `1703024424409702` and Google Analytics 4 measurement ID `G-SCZT2H8750`, tracking page views across public and logged-in Django pages
@@ -53,6 +60,7 @@ What it shows:
 What it does:
 - helps first-time users understand app value before authentication
 - routes new users to Google-based signup flow (local password signup is disabled)
+- the login page is titled `Log in to Postzyo` and the signup page `Start your free trial`; customer-facing copy avoids internal terms such as `operator` and `Admin Login`
 - login page now also includes `Continue with Google` so operators can sign in (or create account if first-time) via same Google OAuth flow
 - routes authenticated users directly to Dashboard Home to continue operations
 - keeps Help available from both public and authenticated top navigation, including expired users who may need billing/access support before reactivation
@@ -115,7 +123,7 @@ What it does:
 - redirects the user back into the app after successful payment verification
 - when Monthly plan is active, only the monthly button is disabled (yearly upgrade allowed)
 - when Yearly plan is active, both monthly + yearly buttons are disabled until expiry
-- Pay Yearly button now blinks by default to attract attention and stops blinking only when Yearly plan is active
+- Pay Yearly button pulses three times (under five seconds) to attract attention, does not pulse when the Yearly plan is active, and all dashboard animations are disabled for visitors who set reduced motion
 - subscription button disabled/active labels are rendered server-side from current plan/status, then reinforced by JS after payment
 - Yearly plan card is visually prioritized with a recommended badge, animated glow, and first position in the plan grid to draw attention
 
@@ -172,34 +180,7 @@ What it does:
 - shows current sync status and Meta page catalog data
 - Accounts list endpoint is per-user throttled (`30/m`) and Meta catalog endpoint is per-user throttled (`10/m`) so one operator cannot flood the DB/cache or Meta lookups during heavy usage
 - can queue force-refresh jobs for all active connected profiles to pull latest Meta insights into snapshots
-- force-refresh-all now uses persistent per-user run tracking with live progress (%) and completion state, so the button stays disabled until that user's run finishes (even after page reload or re-login)
-- force-refresh run creation is now serialized per user with DB row locking, so concurrent double-click/API bursts cannot create duplicate active runs for the same operator
-- force-refresh-all now asks for operator confirmation before starting, because full refresh can take significant time based on connected FB/IG profile count
-- if Instagram due/processing pressure is high, force-refresh-all shows a busy warning and now allows explicit operator override from the UI confirmation path
-- force-refresh run status is now auto-reconciled: if snapshot storage succeeds but callback bookkeeping misses, counters self-heal and stale `running` states are auto-finalized
-- force-refresh auto-reconcile now counts only that operator's snapshots, preventing cross-user snapshot activity from falsely completing someone else's run
-- a reconciled/completed force-refresh run no longer blocks the next refresh request for that same user
-- force-refresh run counters (`queued_count`, `skipped_no_token`) are persisted before dispatch so an early result, such as an account already leased by another refresh, cannot finalize the run too early. Post-dispatch bookkeeping adds to the persisted counters under a row lock.
-- inline queue-down fallback results are folded into `queued_count` as already-reported outcomes, so the completion threshold stays correct when Celery dispatch fails; the API response still reports Celery-dispatched work separately as `queued`
-- the per-user force-refresh cooldown is armed only when Meta work actually started (`queued > 0` or an inline refresh succeeded); a run where every profile was skipped for a missing token no longer locks the operator out for the cooldown window
-- the force-refresh status endpoint is per-user throttled (`60/m`) and now clears the cached accounts list only once per finished run, instead of on every 7-second poll and every Accounts page load
-- run reconcile now judges completion on REPORTED task outcomes only (`completed + failed`), matching the task-side bookkeeping; `skipped_no_token` / `enqueue_failed` rows never dispatch a task, and counting them toward the `queued_count` threshold used to let the first status poll finalize a run as completed while real refresh tasks were still running (their late outcomes were then dropped)
-- force-refresh status endpoint is lock-safe for SQLite contention (`database is locked`): temporary DB locks no longer break UI polling with 500 responses
-- Accounts UI shows a one-time toast when a previously stuck force-refresh run is auto-recovered/finalized
-- force-refresh status polling now avoids overlapping requests, applies retry backoff on temporary failures, and shows retry status text instead of silently swallowing poll errors
-- force-refresh API now returns a terminal status (`completed`/`completed_with_errors`) when no profile task is queued, instead of always reporting `queued`
-- if Celery queue dispatch fails during force-refresh-all, backend now attempts inline Meta refresh fallback for the affected profiles so button action still refreshes data instead of silently doing nothing
-- Accounts `last_post_at` now resolves against the freshest available snapshots across all active profiles instead of being biased toward lower account IDs when many snapshots exist, so a completed force refresh shows recent posting times more reliably
-- when force-refresh-all finishes, Accounts list cache is cleared and the Accounts UI re-requests fresh rows so newly collected `last_post_at` values appear without waiting for stale cached data to age out
-- accounts list refresh now preserves the last good table if an upstream request is interrupted or returns an unreadable HTML error page, so operators see a retry notice instead of a blank/broken table
-- scheduler upload failures now surface HTTP-specific guidance in the UI; proxy upload-limit failures (for example outer nginx `413`) show a direct message instead of a generic unreadable HTML error
-- insight endpoints are now cache-first: if a profile has no stored snapshot yet, the UI gets an immediate placeholder response while a background Celery refresh is queued, avoiding first-load nginx timeouts
-- production Docker Compose file now omits the obsolete top-level `version` key, so `docker compose` commands no longer emit the legacy schema warning during routine ops
-- publish retries for transient Meta throttles now use DB-scheduled backoff instead of Celery self-retry, which avoids duplicate publish-task collisions on Instagram and keeps throttled posts in a paced auto-retry state until Meta recovers
-- scheduler shows a distinct `Retrying` state for deferred delivery and preserves the requested schedule alongside the next attempt
-- force refresh-all now refuses to start while Instagram due posts are already close to publish/processing, so operators do not create avoidable Meta contention right before scheduled delivery
-- publish health status is exposed to the dashboard, showing retrying/processing/due-pending pressure and the next known retry time for throttled posts
-- scheduler queue shows the current retry, account-block or delivery-verification action alongside each destination
+- detailed force-refresh, retry and queue-hardening behavior is recorded in [Refresh and Queue Implementation Notes](#refresh-and-queue-implementation-notes)
 - uses user-token fallback for catalog detail checks in this order only: session token -> per-user cache -> encrypted per-user DB token
 - does not reuse another user's cached Meta user-access token for catalog lookups
 - scopes account listing, sync status, catalog rows, force-refresh runs, and downstream scheduler/insights actions to the current user only
@@ -361,6 +342,38 @@ Heavy insights collection currently stores:
 
 This matters because future AI analysis can use stored snapshots instead of depending only on live API calls.
 
+## Refresh and Queue Implementation Notes
+These notes record how Accounts force-refresh, insight caching and publish retries were hardened. They describe current behavior.
+
+- force-refresh-all now uses persistent per-user run tracking with live progress (%) and completion state, so the button stays disabled until that user's run finishes (even after page reload or re-login)
+- force-refresh run creation is now serialized per user with DB row locking, so concurrent double-click/API bursts cannot create duplicate active runs for the same operator
+- force-refresh-all now asks for operator confirmation before starting, because full refresh can take significant time based on connected FB/IG profile count
+- if Instagram due/processing pressure is high, force-refresh-all shows a busy warning and now allows explicit operator override from the UI confirmation path
+- force-refresh run status is now auto-reconciled: if snapshot storage succeeds but callback bookkeeping misses, counters self-heal and stale `running` states are auto-finalized
+- force-refresh auto-reconcile now counts only that operator's snapshots, preventing cross-user snapshot activity from falsely completing someone else's run
+- a reconciled/completed force-refresh run no longer blocks the next refresh request for that same user
+- force-refresh run counters (`queued_count`, `skipped_no_token`) are persisted before dispatch so an early result, such as an account already leased by another refresh, cannot finalize the run too early. Post-dispatch bookkeeping adds to the persisted counters under a row lock.
+- inline queue-down fallback results are folded into `queued_count` as already-reported outcomes, so the completion threshold stays correct when Celery dispatch fails; the API response still reports Celery-dispatched work separately as `queued`
+- the per-user force-refresh cooldown is armed only when Meta work actually started (`queued > 0` or an inline refresh succeeded); a run where every profile was skipped for a missing token no longer locks the operator out for the cooldown window
+- the force-refresh status endpoint is per-user throttled (`60/m`) and now clears the cached accounts list only once per finished run, instead of on every 7-second poll and every Accounts page load
+- run reconcile now judges completion on REPORTED task outcomes only (`completed + failed`), matching the task-side bookkeeping; `skipped_no_token` / `enqueue_failed` rows never dispatch a task, and counting them toward the `queued_count` threshold used to let the first status poll finalize a run as completed while real refresh tasks were still running (their late outcomes were then dropped)
+- force-refresh status endpoint is lock-safe for SQLite contention (`database is locked`): temporary DB locks no longer break UI polling with 500 responses
+- Accounts UI shows a one-time toast when a previously stuck force-refresh run is auto-recovered/finalized
+- force-refresh status polling now avoids overlapping requests, applies retry backoff on temporary failures, and shows retry status text instead of silently swallowing poll errors
+- force-refresh API now returns a terminal status (`completed`/`completed_with_errors`) when no profile task is queued, instead of always reporting `queued`
+- if Celery queue dispatch fails during force-refresh-all, backend now attempts inline Meta refresh fallback for the affected profiles so button action still refreshes data instead of silently doing nothing
+- Accounts `last_post_at` now resolves against the freshest available snapshots across all active profiles instead of being biased toward lower account IDs when many snapshots exist, so a completed force refresh shows recent posting times more reliably
+- when force-refresh-all finishes, Accounts list cache is cleared and the Accounts UI re-requests fresh rows so newly collected `last_post_at` values appear without waiting for stale cached data to age out
+- accounts list refresh now preserves the last good table if an upstream request is interrupted or returns an unreadable HTML error page, so operators see a retry notice instead of a blank/broken table
+- scheduler upload failures now surface HTTP-specific guidance in the UI; proxy upload-limit failures (for example outer nginx `413`) show a direct message instead of a generic unreadable HTML error
+- insight endpoints are now cache-first: if a profile has no stored snapshot yet, the UI gets an immediate placeholder response while a background Celery refresh is queued, avoiding first-load nginx timeouts
+- production Docker Compose file now omits the obsolete top-level `version` key, so `docker compose` commands no longer emit the legacy schema warning during routine ops
+- publish retries for transient Meta throttles now use DB-scheduled backoff instead of Celery self-retry, which avoids duplicate publish-task collisions on Instagram and keeps throttled posts in a paced auto-retry state until Meta recovers
+- scheduler shows a distinct `Retrying` state for deferred delivery and preserves the requested schedule alongside the next attempt
+- force refresh-all now refuses to start while Instagram due posts are already close to publish/processing, so operators do not create avoidable Meta contention right before scheduled delivery
+- publish health status is exposed to the dashboard, showing retrying/processing/due-pending pressure and the next known retry time for throttled posts
+- scheduler queue shows the current retry, account-block or delivery-verification action alongside each destination
+
 ## Main Data Stored
 
 ### Connected Accounts
@@ -473,6 +486,13 @@ Stores:
 - publish time
 - error details
 
+### Other Models
+- `publishing.ScheduleRequest`: user-scoped idempotency key that groups the destinations of one schedule request (FB + IG or bulk)
+- `publishing.ScheduleChange`: history of edits and reschedules for a scheduled destination
+- `analytics.BulkInsightRefreshRun`: per-user Force Refresh All run with queued, completed, failed and skipped counters
+- `planning.ContentTag` and `planning.CalendarContentItem`: per-user pillars/tags and editorial calendar items
+- `accounts.HomepageLead`: homepage assistant follow-up request (name, email, consent time), one per normalized email
+
 ### Insight Snapshots
 Model: `analytics.InsightSnapshot`
 
@@ -491,9 +511,26 @@ Stores:
 2. Meta returns a code.
 3. App exchanges the code for a token.
 4. App fetches managed pages.
+5. App creates or updates connected FB and IG account rows.
+6. App records the latest reconnect time for stale-account detection.
+
+### Publish Flow
+1. User creates a scheduled post.
+2. App validates account freshness and platform rules.
+3. Post is saved with `pending` status.
+4. Beat queues due posts.
+5. Worker claims the destination and checks ownership, entitlement and current account eligibility before the final Meta request.
+6. A provider confirmation marks that destination `published`. Recoverable delays go to `retry_wait` or `blocked`, known failures to `failed`, and uncertain writes to `outcome_unknown` for read-only verification.
+
+### Insights Flow
+1. User opens insights for an account.
+2. App returns the latest stored snapshot if available.
+3. On force refresh, app fetches fresh Meta data.
+4. App stores a new snapshot.
+5. UI renders summary cards, published posts, and comparison data.
 
 ## Scale Readiness (1000+ Concurrent Users)
-- Use PostgreSQL via `DATABASE_URL` (SQLite is not suitable for high concurrent writes).
+- Use PostgreSQL via `DATABASE_URL` (SQLite is not suitable for high concurrent writes, and publish-claim fencing plus the one-active-Instagram-claim index only run on PostgreSQL).
 - Use Redis for cache (`CACHE_BACKEND=redis`) and Celery broker/result backend.
 - when Redis cache is enabled, sessions also live in Redis so authenticated traffic does not add per-request session writes to PostgreSQL
 - Use separate Celery workers for `publish` and `insights`. Verify queue isolation, claim recovery, latency and resource use with representative staging load before claiming a production capacity.
@@ -519,37 +556,21 @@ Stores:
   - `beat`
 - Usage:
   - from project root: `.\start_celery_cluster.ps1`
-  - optional custom path: `.\start_celery_cluster.ps1 -ProjectPath "E:\Social Media Automation"`
-5. App creates or updates connected FB and IG account rows.
-6. App records the latest reconnect time for stale-account detection.
-
-### Publish Flow
-1. User creates a scheduled post.
-2. App validates account freshness and platform rules.
-3. Post is saved with `pending` status.
-4. Beat queues due posts.
-5. Worker claims the destination and checks ownership, entitlement and current account eligibility before the final Meta request.
-6. A provider confirmation marks that destination `published`. Recoverable delays go to `retry_wait` or `blocked`, known failures to `failed`, and uncertain writes to `outcome_unknown` for read-only verification.
-
-### Insights Flow
-1. User opens insights for an account.
-2. App returns the latest stored snapshot if available.
-3. On force refresh, app fetches fresh Meta data.
-4. App stores a new snapshot.
-5. UI renders summary cards, published posts, and comparison data.
+  - optional custom path: `.\start_celery_cluster.ps1 -ProjectPath "D:\path\to\Postzyo"`
+- the Windows script uses `--pool=threads` because Celery prefork is not supported on Windows; thread pools cannot enforce task time limits, so local runs do not match production, where the publish worker is prefork
 
 ## Current Technical Stack
 - Django
 - Django templates with JavaScript frontend
-- PostgreSQL or SQLite for storage
-- Redis
+- PostgreSQL in production (SQLite for local development only)
+- Redis (required in production for cache, sessions, rate limits and the Celery broker)
 - Celery worker
 - Celery beat
 - Meta Graph API
 - Docker Compose for deployment setup
-- Codex MCP servers for local operations and future agent tooling
+- MCP servers (`mcp_servers/`) for local operations and agent tooling
 
-## Codex MCP Tooling
+## MCP Tooling
 This project includes local MCP servers under `mcp_servers/` so Codex or future agents can inspect and operate the workspace more directly.
 
 ### Filesystem MCP
@@ -582,6 +603,7 @@ This project includes local MCP servers under `mcp_servers/` so Codex or future 
   - `instagram_basic`
   - `instagram_content_publish`
   - `instagram_manage_insights`
+- the roadmap inbox and moderation work (Step 4) would need additional comment/messaging permissions and a new Meta App Review
 - `META_APP_ID`, `META_APP_SECRET`, and `META_REDIRECT_URI` must be set in `.env` or the deployed environment for Meta connect flows to work.
 - production must set an explicit `SECRET_KEY`; placeholder secrets are rejected outside debug mode
 - production must set `FERNET_KEY` or `FERNET_KEYS` so encrypted Meta tokens remain decryptable across restarts and rotations
@@ -594,7 +616,7 @@ This project includes local MCP servers under `mcp_servers/` so Codex or future 
   - `FORCE_REFRESH_IG_GUARD_DUE_LIMIT` (default `1`)
 - Celery worker and Celery beat must be running for scheduled publishing and daily heavy insights automation.
 - Celery workers must be restarted after Celery config changes so new prefetch/priority behavior is applied.
-- OpenAI credentials (`OPENAI_API_KEY`) must be set for AI Insights report generation.
+- AI credentials must be set for AI Insights and the AI planner: `OPENAI_API_KEY` when `AI_PROVIDER=openai` (default model `gpt-4o-mini`), or `OPENROUTER_API_KEY` when `AI_PROVIDER=openrouter`.
 - Google OAuth credentials must be configured for signup:
   - `GOOGLE_OAUTH_CLIENT_ID`
   - `GOOGLE_OAUTH_CLIENT_SECRET`
@@ -613,7 +635,7 @@ This project includes local MCP servers under `mcp_servers/` so Codex or future 
 - SQLite can still hit transient write locks under high parallel activity; PostgreSQL is strongly recommended for production workloads.
 
 ## Test Reliability Notes
-- The publishing and technical SEO release was verified with 238 Django tests on PostgreSQL 16, including PostgreSQL-only locking and upgrade coverage. Local browser checks exercised schedule replay, status filters and queue edits. Nginx checks covered redirects, callbacks, media and staging access.
+- The publishing and technical SEO release was verified with 238 Django tests (the suite has grown since; see the latest run below) on PostgreSQL 16, including PostgreSQL-only locking and upgrade coverage. Local browser checks exercised schedule replay, status filters and queue edits. Nginx checks covered redirects, callbacks, media and staging access.
 - static storage coverage (`core/tests_storage.py`) locks in hashed URLs when a manifest entry exists, unhashed fallback when it is missing or absent, and that the stock Django storage would raise in that case.
 - force-refresh-all regression coverage now explicitly checks counter seeding before dispatch, preservation of task-written counters against the post-dispatch save, cooldown suppression on no-op runs, once-per-run accounts-cache invalidation from the status endpoint, and that skipped/no-token accounts cannot prematurely finalize a run that still has live refresh tasks.
 - MCP helper tests are optional and auto-skip when the external `mcp` Python package is not installed.
@@ -863,6 +885,12 @@ Step 1 (Implemented):
   - monthly content calendar with drag/drop movement
   - content pillars/tags support
 
+Already delivered from later steps (moved out of the lists below):
+- best-time recommendation from historical snapshots (scheduler assist)
+- compose once and schedule to multiple accounts
+- Celery queue separation for `publish` and `insights`
+- idempotency keys for schedule APIs
+
 Step 2 (Next):
 - Creative Asset Management
   - central media library (folders/search/reuse)
@@ -873,7 +901,6 @@ Step 2 (Next):
 Step 3:
 - Advanced Publishing Engine
   - bulk schedule via CSV/Excel
-  - best-time recommendation from historical snapshots
   - queue balancing for same-time overload / API throttling
   - reusable publish presets per profile/platform
 
@@ -900,8 +927,8 @@ Step 6:
 
 Step 7:
 - High-scale Queue + Observability
-  - Celery queue separation (`publish`, `insights`, `ai`, `maintenance`)
-  - idempotency keys for schedule/publish APIs
+  - additional Celery queues (`ai`, `maintenance`)
+  - idempotency keys for publish-side APIs
   - IG-heavy scheduler windowing to reduce rate-limit bursts
   - Sentry + Prometheus/Grafana + structured logs
 
