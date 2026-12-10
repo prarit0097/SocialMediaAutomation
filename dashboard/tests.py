@@ -1039,3 +1039,56 @@ class RazorpayRefundWebhookTests(TestCase):
         self.assertEqual(self.profile.subscription_expires_on, newer_expiry)
         self.order.refresh_from_db()
         self.assertIsNotNone(self.order.refunded_at)
+
+
+@override_settings(CONTROL_OWNER_EMAILS=["owner@example.com"])
+class FullAccessPlanDisplayTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.today = timezone.localdate()
+
+    def _expired_user(self, email):
+        user = get_user_model().objects.create_user(username=email, email=email, password="pass12345")
+        UserProfile.objects.create(
+            user=user,
+            subscription_plan="Trial",
+            subscription_status=UserProfile.SUBSCRIPTION_STATUS_EXPIRED,
+            subscription_expires_on=self.today - timedelta(days=30),
+        )
+        self.client.force_login(user)
+        return user
+
+    def test_owner_profile_data_shows_lifetime_and_keeps_stored_values(self):
+        user = self._expired_user("owner@example.com")
+        body = self.client.get("/dashboard/profile-data/").json()
+        self.assertEqual(body["subscription_plan"], "Lifetime (owner)")
+        self.assertEqual(body["subscription_status"], "active")
+        self.assertIsNone(body["subscription_expires_on"])
+        self.assertEqual(body["subscription_expires_label"], "Lifetime")
+        self.assertTrue(body["full_access"])
+        profile = UserProfile.objects.get(user=user)
+        self.assertEqual(profile.subscription_plan, "Trial")
+        self.assertEqual(profile.subscription_expires_on, self.today - timedelta(days=30))
+
+    def test_granted_user_profile_data_shows_complimentary_until_grant_end(self):
+        from control.models import AccessGrant
+
+        end = self.today + timedelta(days=5)
+        AccessGrant.objects.create(email="vip@example.com", expires_on=end)
+        self._expired_user("vip@example.com")
+        body = self.client.get("/dashboard/profile-data/").json()
+        self.assertEqual(body["subscription_plan"], "Complimentary")
+        self.assertEqual(body["subscription_status"], "active")
+        self.assertEqual(body["subscription_expires_on"], end.isoformat())
+        self.assertEqual(body["days_left"], 5)
+
+    def test_subscription_hero_copy_for_full_access_and_regular_users(self):
+        self._expired_user("owner@example.com")
+        page = self.client.get("/dashboard/subscription/")
+        self.assertContains(page, "You have full access")
+        self.assertNotContains(page, "Choose the right plan")
+
+        self._expired_user("regular@example.com")
+        page = self.client.get("/dashboard/subscription/")
+        self.assertContains(page, "Choose the right plan")
+        self.assertNotContains(page, "You have full access")

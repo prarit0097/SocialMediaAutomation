@@ -335,7 +335,7 @@
       set("homeBarIG", d.ig_accounts ?? "0");
       set("homeBarPublished", s.published ?? "0");
       set("homeBarPending", s.pending ?? "0");
-      set("homeBarDays", d.days_left != null ? d.days_left : "-");
+      set("homeBarDays", d.days_left != null ? d.days_left : (d.subscription_expires_label === "Lifetime" ? "∞" : "-"));
 
       // Failed-post alert: only surface when something actually needs attention.
       const failed = Number(s.failed || 0);

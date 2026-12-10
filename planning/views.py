@@ -287,16 +287,19 @@ def create_calendar_item(request: HttpRequest) -> JsonResponse:
     return JsonResponse(_serialize_item(item), status=201)
 
 
-@require_http_methods(["PATCH", "POST"])
+@require_http_methods(["PATCH", "POST", "DELETE"])
 @login_required
 def update_calendar_item(request: HttpRequest, item_id: int) -> JsonResponse:
-    payload = _parse_json(request)
-    if payload is None:
-        return _bad_request("Invalid JSON body")
-
     item = CalendarContentItem.objects.filter(owner=request.user, id=item_id).first()
     if not item:
         return JsonResponse({"error": "Item not found"}, status=404)
+    if request.method == "DELETE":
+        item.delete()
+        return JsonResponse({"ok": True, "deleted_id": item_id})
+
+    payload = _parse_json(request)
+    if payload is None:
+        return _bad_request("Invalid JSON body")
 
     for key in ["title", "caption", "notes", "platform", "status"]:
         if key in payload:

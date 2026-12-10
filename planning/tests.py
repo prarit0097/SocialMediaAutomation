@@ -122,6 +122,46 @@ class PlanningApiTests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error"], "Item not found")
 
+    def test_delete_calendar_item(self):
+        item = CalendarContentItem.objects.create(
+            owner=self.user,
+            title="Remove me",
+            start_at=timezone.make_aware(datetime(2026, 3, 22, 9, 0, 0)),
+            platform="facebook",
+            status="draft",
+        )
+        response = self.client.delete(reverse("update_calendar_item", args=[item.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "deleted_id": item.id})
+        self.assertFalse(CalendarContentItem.objects.filter(id=item.id).exists())
+
+    def test_delete_calendar_item_is_owner_scoped(self):
+        other_user = get_user_model().objects.create_user(username="planner5", password="pass12345")
+        other_item = CalendarContentItem.objects.create(
+            owner=other_user,
+            title="Not yours",
+            start_at=timezone.make_aware(datetime(2026, 3, 22, 9, 0, 0)),
+            platform="facebook",
+            status="draft",
+        )
+        response = self.client.delete(reverse("update_calendar_item", args=[other_item.id]))
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(CalendarContentItem.objects.filter(id=other_item.id).exists())
+
+    def test_delete_calendar_item_requires_csrf(self):
+        item = CalendarContentItem.objects.create(
+            owner=self.user,
+            title="Keep me",
+            start_at=timezone.make_aware(datetime(2026, 3, 22, 9, 0, 0)),
+            platform="facebook",
+            status="draft",
+        )
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.user)
+        response = csrf_client.delete(reverse("update_calendar_item", args=[item.id]))
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(CalendarContentItem.objects.filter(id=item.id).exists())
+
     @patch("planning.views.generate_content_calendar_plan")
     def test_generate_ai_calendar_plan_ignores_other_users_account_context(self, mock_generate):
         other_user = get_user_model().objects.create_user(username="planner4", password="pass12345")

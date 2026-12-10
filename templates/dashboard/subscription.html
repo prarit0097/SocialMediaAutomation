@@ -3,8 +3,13 @@
 <section class="card hero-card hero-split subscription-hero">
   <div class="hero-main">
     <p class="eyebrow">Subscription</p>
+    {% if subscription.full_access %}
+    <h1>You have full access to every Postzyo feature.</h1>
+    <p class="hero-copy">{% if subscription.full_access_lifetime %}Your account has lifetime access, so there is nothing to buy or renew.{% else %}Your account has complimentary access until {{ subscription.full_access_until|date:"M d, Y" }}. No payment is needed until then.{% endif %}</p>
+    {% else %}
     <h1>Choose the right plan and unlock full social growth operations.</h1>
     <p class="hero-copy">Secure checkout is powered by Razorpay. Pick monthly or yearly billing and activate your workflow without leaving the app.</p>
+    {% endif %}
     <div class="hero-pill-row">
       <span class="hero-pill">Secure Razorpay Checkout</span>
       <span class="hero-pill">Monthly + Yearly plans</span>

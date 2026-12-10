@@ -4619,6 +4619,20 @@ pre {
   cursor: grab;
 }
 
+.planning-item-row { display: flex; align-items: stretch; gap: 0.2rem; }
+.planning-item-row .planning-item { flex: 1; min-width: 0; }
+.planning-item-delete {
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 0 0.4rem;
+  cursor: pointer;
+}
+.planning-item-delete:hover, .planning-item-delete:focus-visible { color: #dc2626; border-color: #dc2626; }
+
 .planning-item.status-draft { background: #3b82f6; }
 .planning-item.status-review { background: #f59e0b; }
 .planning-item.status-approved { background: #14b8a6; }

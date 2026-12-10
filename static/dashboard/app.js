@@ -1810,7 +1810,7 @@
     }
     if (profileExpiryPreview) {
       const rawDate = String(data.subscription_expires_on || "").trim();
-      const formattedDate = rawDate ? formatScheduleDateTime(`${rawDate}T00:00:00`) : "-";
+      const formattedDate = rawDate ? formatScheduleDateTime(`${rawDate}T00:00:00`) : (data.subscription_expires_label || "-");
       profileExpiryPreview.textContent = `Plan expiry: ${formattedDate || "-"}`;
     }
     if (profileMemberSince) {
@@ -1852,7 +1852,7 @@
     if (profilePictureUrl) profilePictureUrl.value = String(data.profile_picture_url || "");
     if (profilePlan) profilePlan.value = String(data.subscription_plan || "Trial");
     if (profilePlanStatus) profilePlanStatus.value = String(data.subscription_status || "active");
-    if (profilePlanExpiry) profilePlanExpiry.value = String(data.subscription_expires_on || "");
+    if (profilePlanExpiry) profilePlanExpiry.value = String(data.subscription_expires_label || data.subscription_expires_on || "");
     setProfilePreview(data);
   }
 
@@ -1887,7 +1887,8 @@
             profile_picture_url: profilePictureUrl?.value || "",
             subscription_plan: profilePlan?.value || "",
             subscription_status: profilePlanStatus?.value || "active",
-            subscription_expires_on: profilePlanExpiry?.value || "",
+            subscription_expires_on: /^\d{4}-\d{2}-\d{2}$/.test(profilePlanExpiry?.value || "") ? profilePlanExpiry.value : "",
+            subscription_expires_label: profilePlanExpiry?.value || "",
           });
         });
       });
