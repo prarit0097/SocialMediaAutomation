@@ -464,3 +464,30 @@ td.ctl-masked{font-family:var(--mono);color:var(--text-2)}
 }
 @media (forced-colors:active){.ctl-nav-link.is-active{outline:2px solid CanvasText}.ctl-switch input{border:1px solid CanvasText}}
 @media print{.ctl-sidebar,.ctl-topbar,.ctl-toasts,.ctl-scrim{display:none}.ctl-shell{display:block}}
+
+/* ---------- Section templates pass (additions) ----------------------------- */
+/* card titles keep card scale inside .ctl-content (".ctl-content h2" would otherwise win) */
+.ctl-content .ctl-card-title{font-size:var(--fs-md);margin:0}
+/* filter bars: small label above each control, buttons line up with the controls */
+.ctl-toolbar.ctl-filters{align-items:flex-end}
+.ctl-filters .ctl-field{margin:0;display:flex;flex-direction:column;min-width:0}
+.ctl-filters .ctl-field .ctl-label{margin:0 0 4px;font-size:var(--fs-xs)}
+.ctl-filters .ctl-field .ctl-input,.ctl-filters .ctl-field .ctl-select{width:auto;min-width:160px}
+.ctl-filters .ctl-field-grow{flex:1 1 220px}
+.ctl-filters .ctl-field-grow .ctl-input{width:100%}
+/* empty state sitting edge to edge in a flush card */
+.ctl-card-flush > .ctl-empty{border:0;border-radius:0;background:transparent}
+/* dense daily columns (30 days): numbers move to tooltips + screen-reader text */
+.ctl-bars-dense{gap:3px;height:140px}
+.ctl-bars-dense .ctl-bar-label,.ctl-bars-dense .ctl-bar-value{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.ctl-bars-dense .ctl-bar-track{background:var(--hover)}
+.ctl-bars-axis{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin-top:6px}
+/* text values in a stat card (model names, versions) */
+.ctl-stat-value-sm{font-size:var(--fs-lg);overflow-wrap:anywhere}
+.ctl-pre-line{white-space:pre-line}
+.ctl-thumb{display:block;max-width:min(320px,100%);height:auto;border-radius:var(--radius);border:1px solid var(--line)}
+.ctl-card > .ctl-table-wrap:first-child{margin-top:0}
+@media (max-width:640px){
+  .ctl-filters .ctl-field{flex:1 1 100%}
+  .ctl-filters .ctl-field .ctl-input,.ctl-filters .ctl-field .ctl-select{width:100%}
+}

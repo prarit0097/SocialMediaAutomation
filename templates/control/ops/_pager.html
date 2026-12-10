@@ -1,7 +1,10 @@
 {% if page.paginator.num_pages > 1 %}
-<nav class="ctl-toolbar" aria-label="Pages">
-  {% if page.has_previous %}<a class="ctl-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
-  <span class="ctl-muted">Page {{ page.number }} of {{ page.paginator.num_pages }} ({{ page.paginator.count }} total)</span>
-  {% if page.has_next %}<a class="ctl-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+<nav class="ctl-pagination" aria-label="Pages">
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} total</span>
+  <ul>
+    <li>{% if page.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">Previous</a>{% else %}<span class="ctl-page is-disabled">Previous</span>{% endif %}</li>
+    <li><span class="ctl-page is-current" aria-current="page">{{ page.number }}</span></li>
+    <li>{% if page.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.next_page_number }}" rel="next">Next</a>{% else %}<span class="ctl-page is-disabled">Next</span>{% endif %}</li>
+  </ul>
 </nav>
-{% endif %}
+{% else %}<p class="ctl-pagination"><span>{{ page.paginator.count }} total</span></p>{% endif %}

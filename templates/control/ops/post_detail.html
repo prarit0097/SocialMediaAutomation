@@ -2,45 +2,49 @@
 {% block title %}Post #{{ post.pk }}{% endblock %}
 {% block page_title %}Post #{{ post.pk }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'control:posts' %}">Back to the posts queue</a></p>
-<div class="ctl-card">
-  <table class="ctl-table">
-    <tbody>
-      <tr><th>Status</th><td>{{ post.get_status_display }}{% if post.stage %} <span class="ctl-muted">({{ post.stage }})</span>{% endif %}</td></tr>
-      <tr><th>Owner</th><td>{{ post.owner.email|default:"-" }}</td></tr>
-      <tr><th>Account</th><td>{{ post.account.page_name }} ({{ post.get_platform_display }}){% if not post.account.is_active %} <span class="ctl-badge ctl-badge-danger">inactive</span>{% endif %}</td></tr>
-      <tr><th>Scheduled for</th><td>{{ post.scheduled_for|date:"j M Y H:i" }} <span class="ctl-muted">(user timezone {{ post.display_timezone }})</span></td></tr>
-      <tr><th>Next attempt</th><td>{{ post.next_attempt_at|date:"j M Y H:i"|default:"-" }}</td></tr>
-      <tr><th>Attempts</th><td>{{ post.attempt_count }}</td></tr>
-      <tr><th>Published</th><td>{{ post.published_at|date:"j M Y H:i"|default:"-" }}{% if post.external_post_id %} <span class="ctl-muted">id {{ post.external_post_id }}</span>{% endif %}</td></tr>
-      <tr><th>Blocked reason</th><td>{{ post.blocked_reason|default:"-" }}</td></tr>
-      <tr><th>Error</th><td>{{ post.error_message|default:"-"|linebreaksbr }}</td></tr>
-      <tr><th>Message</th><td>{{ post.message|default:"-"|linebreaksbr }}</td></tr>
-      <tr><th>Media</th><td>{% if post.media_url %}<a href="{{ post.media_url }}" rel="noopener noreferrer" target="_blank">{{ post.media_url|truncatechars:80 }}</a>{% else %}-{% endif %}</td></tr>
-      <tr><th>Created / updated</th><td>{{ post.created_at|date:"j M Y H:i" }} / {{ post.updated_at|date:"j M Y H:i" }}</td></tr>
-    </tbody>
-  </table>
-</div>
-
-<div class="ctl-card">
-  <div class="ctl-toolbar">
+<nav class="ctl-breadcrumbs" aria-label="Breadcrumb"><a href="{% url 'control:posts' %}">Posts queue</a><span aria-hidden="true">/</span><span aria-current="page">Post #{{ post.pk }}</span></nav>
+<div class="ctl-page-header">
+  <div class="ctl-row">
+    <span class="ctl-badge ctl-badge-dot{% if post.status == 'failed' %} ctl-badge-danger{% elif post.status == 'published' %} ctl-badge-ok{% else %} ctl-badge-warn{% endif %}">{{ post.get_status_display }}</span>
+    {% if post.stage %}<span class="ctl-muted ctl-small">Stage: {{ post.stage }}</span>{% endif %}
+  </div>
+  <div class="ctl-page-actions">
     {% if can_retry %}
       <form method="post" action="{% url 'control:posts_retry' post.pk %}">{% csrf_token %}<button class="ctl-btn ctl-btn-primary" type="submit">Retry this post</button></form>
     {% endif %}
     {% if can_cancel %}
-      <form method="post" action="{% url 'control:posts_cancel' post.pk %}">{% csrf_token %}<button class="ctl-btn ctl-btn-danger" type="submit">Cancel this post</button></form>
+      <form method="post" action="{% url 'control:posts_cancel' post.pk %}" data-confirm="Cancel post #{{ post.pk }}? It will not be published.">{% csrf_token %}<button class="ctl-btn ctl-btn-danger" type="submit">Cancel this post</button></form>
     {% endif %}
-    {% if not can_retry and not can_cancel %}<span class="ctl-muted">No actions: this post is delivering, finished, or was already accepted by Meta.</span>{% endif %}
   </div>
-  <p class="ctl-muted">Retry puts a failed post back in the queue; the scheduler publishes it once. Posts Meta already accepted are never retried.</p>
 </div>
+{% if not can_retry and not can_cancel %}<div class="ctl-alert ctl-alert-info">No actions: this post is delivering, finished, or was already accepted by Meta.</div>{% endif %}
+
+<section class="ctl-card" aria-labelledby="pd-h">
+  <div class="ctl-card-header"><h2 class="ctl-card-title" id="pd-h">Details</h2></div>
+  <dl class="ctl-dl">
+    <dt>Owner</dt><dd>{{ post.owner.email|default:"-" }}</dd>
+    <dt>Account</dt><dd>{{ post.account.page_name }} ({{ post.get_platform_display }}){% if not post.account.is_active %} <span class="ctl-badge ctl-badge-danger">inactive</span>{% endif %}</dd>
+    <dt>Scheduled for</dt><dd>{{ post.scheduled_for|date:"j M Y H:i" }} <span class="ctl-muted">(user timezone {{ post.display_timezone }})</span></dd>
+    <dt>Next attempt</dt><dd>{{ post.next_attempt_at|date:"j M Y H:i"|default:"-" }}</dd>
+    <dt>Attempts</dt><dd>{{ post.attempt_count }}</dd>
+    <dt>Published</dt><dd>{{ post.published_at|date:"j M Y H:i"|default:"-" }}{% if post.external_post_id %} <span class="ctl-muted ctl-mono">id {{ post.external_post_id }}</span>{% endif %}</dd>
+    <dt>Blocked reason</dt><dd>{{ post.blocked_reason|default:"-" }}</dd>
+    <dt>Error</dt><dd>{% if post.error_message %}<span class="ctl-danger">{{ post.error_message|linebreaksbr }}</span>{% else %}-{% endif %}</dd>
+    <dt>Message</dt><dd>{{ post.message|default:"-"|linebreaksbr }}</dd>
+    <dt>Media</dt><dd>{% if post.media_url %}<a href="{{ post.media_url }}" rel="noopener noreferrer" target="_blank">{{ post.media_url|truncatechars:80 }}</a>{% else %}-{% endif %}</dd>
+    <dt>Created / updated</dt><dd>{{ post.created_at|date:"j M Y H:i" }} / {{ post.updated_at|date:"j M Y H:i" }}</dd>
+  </dl>
+  <p class="ctl-help">Retry puts a failed post back in the queue; the scheduler publishes it once. Posts Meta already accepted are never retried.</p>
+</section>
 
 {% if changes %}
-<div class="ctl-card">
-  <h2 class="ctl-stat-label">Schedule changes</h2>
-  <table class="ctl-table"><thead><tr><th>When</th><th>From</th><th>To</th></tr></thead><tbody>
-  {% for c in changes %}<tr><td>{{ c.created_at|date:"j M Y H:i" }}</td><td>{{ c.previous_scheduled_for|date:"j M Y H:i" }}</td><td>{{ c.scheduled_for|date:"j M Y H:i" }}</td></tr>{% endfor %}
-  </tbody></table>
-</div>
+<section class="ctl-card ctl-card-flush" aria-labelledby="ch-h">
+  <div class="ctl-card-header"><h2 class="ctl-card-title" id="ch-h">Schedule changes</h2></div>
+  <div class="ctl-table-wrap">
+    <table class="ctl-table"><thead><tr><th scope="col">When</th><th scope="col">From</th><th scope="col">To</th></tr></thead><tbody>
+    {% for c in changes %}<tr><td>{{ c.created_at|date:"j M Y H:i" }}</td><td>{{ c.previous_scheduled_for|date:"j M Y H:i" }}</td><td>{{ c.scheduled_for|date:"j M Y H:i" }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
 {% endif %}
 {% endblock %}

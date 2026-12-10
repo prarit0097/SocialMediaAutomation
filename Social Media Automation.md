@@ -44,21 +44,23 @@ Security layers, outermost first:
 - The server-side owner email allowlist.
 - An authenticator-app code (TOTP, replay-protected) on every sign-in, with 10 single-use backup codes. The first sign-in enrolls the authenticator.
 - Lockout after repeated failures per IP and per email; it fails closed if the cache is down.
-- A short panel session (15 minutes idle, 8 hours total) bound to the browser, with a new session id on sign-in.
-- Step-up: any change needs an authenticator code entered within the last few minutes.
+- A short panel session (15 minutes idle, 8 hours total) bound to the browser, with a new session id on sign-in; it ends if a non-owner signs into the app in the same browser, and "sign out everywhere" ends all other panel sessions.
+- Step-up: any change needs an authenticator code entered within the last few minutes; after the code the interrupted change is offered again with one click (never for settings, so API keys are never echoed into a page).
 - An audit log of every sign-in attempt and every change (secret values are never logged), and an email alert to both owners on each sign-in.
 - no-store, noindex, frame-deny and a strict Content-Security-Policy on every panel page.
 
 What the panel controls:
-- Settings and keys (in progress): every runtime setting, API keys included. Secrets are stored encrypted (Fernet), shown only masked, and a panel value overrides `.env`; resetting it falls back to `.env`. Bootstrap values (`SECRET_KEY`, `FERNET_KEY(S)`, `DATABASE_URL`, `REDIS_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `CONTROL_*`) stay `.env`-only and are shown read-only.
-- Free access grants (in progress): give any email (signed up or not) the full paid plan for a number of days, months or years, or for life, and revoke it. A grant gives app access only, never panel access.
+- Settings and keys: every runtime setting, API keys and plan prices included, grouped by area with search. Secrets are stored encrypted (Fernet), shown only as their last 4 characters, never echoed back, and a panel value overrides `.env` live in every web process and Celery worker (cache version check per request/task); resetting it falls back to `.env`. Settings that Django bakes in at startup (cache, database, Celery limits and schedules, cookie/SSL/proxy settings incl. `TRUSTED_PROXY_HOPS`) stay `.env`-only and are shown read-only. Bootstrap values (`SECRET_KEY`, `FERNET_KEY(S)`, `DATABASE_URL`, `REDIS_URL`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `CONTROL_*`) stay `.env`-only and are shown read-only.
+- Free access grants: give any email (signed up or not) the full paid plan for a number of days, months or years, or for life, either from today or extending the current end, and revoke it. A grant gives app access only, never panel access. Granted users and both owner emails pass the paywall, the Celery publishing gate and the post-login redirect, and their Subscription page shows "Lifetime access" or "Complimentary access until <date>" instead of payment buttons. The latest end date across active grants wins.
 - Dashboard with key numbers: users and new signups, paid, trial and expired plans, free grants, revenue (month and total), posts today, healthy and broken connected accounts, with a signups/revenue chart.
-- Users, orders and payments, and leads from the public site, with CSV export. Money records (orders, payments) are read-only in the panel.
-- Pages and maintenance (in progress): switch public pages on or off, maintenance mode, the new-signups switch, and a site-wide announcement banner.
+- Users, orders and payments, and leads from the public site, with CSV export (formula-safe). Per user: set plan and expiry, extend, disable/enable login, sign out of all devices (without touching the password), delete (typed confirmation; refused for owners, staff, or anyone with paid orders or posts in delivery). Money records (orders, payments) are read-only in the panel and link to Razorpay.
+- Pages and maintenance: switch 21 public pages and app sections on or off (public pages 404, app sections show a temporarily-unavailable page), maintenance mode (branded 503 with optional message and end time; the panel, Google callback, Razorpay webhook and app login stay reachable and owners bypass it), a new-signups switch (existing users, owners and granted emails can still sign in), and a scheduled announcement banner for public pages, the app, or both.
 - Page text: about 190 editable text keys across the landing, pricing, help, login/signup and footer areas, including SEO titles and descriptions. Text is plain (no HTML); `{placeholder}` values such as prices are filled in by the app.
 - Legal pages and the blog: edit legal page text, and edit, hide, create or delete blog guides.
 - Operations: connected social accounts (resync or deactivate), the scheduled posts queue (retry or cancel), and system health (database, Redis queues, Celery workers, publishing pipeline, app version, recent backups).
 - Security page (authenticator status and re-enrollment, new backup codes, recent sign-ins, sign out everywhere else) and a searchable audit log.
+
+The panel UI follows one design system (`static/control/control.css`, `static/control/control.js`, reference in `docs/control-panel-ui.md`): light and dark themes, mobile drawer navigation, idle-timeout countdown, confirm-before-delete, copy buttons and table filters, with no external scripts or fonts.
 
 Recovery is done from the server, not the web: `manage.py control_reset_totp <email>` for a lost phone and `manage.py control_unlock` for a lockout.
 

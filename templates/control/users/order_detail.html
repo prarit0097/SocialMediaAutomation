@@ -2,20 +2,20 @@
 {% block title %}Order {{ o.order_id }}{% endblock %}
 {% block page_title %}Order {{ o.order_id }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'control:orders' %}">&larr; All orders</a></p>
-<div class="ctl-card">
-  <table class="ctl-table">
-    <tbody>
-      <tr><th>Customer</th><td><a href="{% url 'control:users_detail' o.user_id %}">{{ o.user.email }}</a></td></tr>
-      <tr><th>Plan</th><td>{{ o.title|default:o.plan_key }} ({{ o.billing_cycle }})</td></tr>
-      <tr><th>Amount</th><td>{% if amount %}{{ o.currency|default:"INR" }} {{ amount }}{% else %}{{ o.price_label|default:"-" }}{% endif %}</td></tr>
-      <tr><th>Status</th><td>{{ o.get_status_display }}{% if o.refunded_at %} <span class="ctl-badge ctl-badge-danger">Refunded {{ o.refunded_at|date:"d M Y H:i" }}</span>{% endif %}</td></tr>
-      <tr><th>Payment id</th><td>{{ o.razorpay_payment_id|default:"-" }}</td></tr>
-      <tr><th>Created</th><td>{{ o.created_at|date:"d M Y H:i" }}</td></tr>
-      <tr><th>Plan applied</th><td>{{ o.consumed_at|date:"d M Y H:i"|default:"Not yet" }}</td></tr>
-    </tbody>
-  </table>
+<nav class="ctl-breadcrumbs" aria-label="Breadcrumb"><a href="{% url 'control:orders' %}">Orders</a><span aria-hidden="true">/</span><span aria-current="page">{{ o.order_id }}</span></nav>
+<div class="ctl-page-header">
+  <p>Refunds and captures are done in Razorpay; its webhook updates this order.</p>
+  <div class="ctl-page-actions"><a class="ctl-btn" href="{{ razorpay_url }}" rel="noopener noreferrer" target="_blank">Open in Razorpay dashboard <svg class="ctl-icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
 </div>
-<p><a class="ctl-btn" href="{{ razorpay_url }}" rel="noopener noreferrer" target="_blank">Open in Razorpay dashboard</a></p>
-<p class="ctl-muted">Refunds and captures are done in Razorpay; its webhook updates this order.</p>
+<section class="ctl-card" aria-label="Order details">
+  <dl class="ctl-dl">
+    <dt>Customer</dt><dd><a href="{% url 'control:users_detail' o.user_id %}">{{ o.user.email }}</a></dd>
+    <dt>Plan</dt><dd>{{ o.title|default:o.plan_key }} ({{ o.billing_cycle }})</dd>
+    <dt>Amount</dt><dd>{% if amount %}{{ o.currency|default:"INR" }} {{ amount }}{% else %}{{ o.price_label|default:"-" }}{% endif %}</dd>
+    <dt>Status</dt><dd>{% if o.refunded_at %}<span class="ctl-badge ctl-badge-danger">Refunded {{ o.refunded_at|date:"d M Y H:i" }}</span>{% elif o.status == "verified" %}<span class="ctl-badge ctl-badge-ok">{{ o.get_status_display }}</span>{% else %}<span class="ctl-badge ctl-badge-warn">{{ o.get_status_display }}</span>{% endif %}</dd>
+    <dt>Payment id</dt><dd class="ctl-mono">{{ o.razorpay_payment_id|default:"-" }}</dd>
+    <dt>Created</dt><dd>{{ o.created_at|date:"d M Y H:i" }}</dd>
+    <dt>Plan applied</dt><dd>{{ o.consumed_at|date:"d M Y H:i"|default:"Not yet" }}</dd>
+  </dl>
+</section>
 {% endblock %}
