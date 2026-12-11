@@ -61,6 +61,8 @@ A full code, folder and live-app review, run three times. Fixes:
 - Link-in-bio editor: saving an existing page with an empty or invalid address no longer crashes (500). The error is shown, and the share link keeps pointing at the saved address instead of the unsaved one (which, for a taken address, used to point at someone else's page).
 - Planning: after "Add Item", the start time is filled in again, so the next item does not fail with an empty date.
 - Insights: the third summary card is now labelled "Total Posts" (it always showed post counts).
+- Scheduler "Facebook + Instagram (Both)": when an Instagram account is still linked to an old, disconnected Facebook Page as well as the current one, the active Page is used. Before, the newest row won, so scheduling failed with "Meta access to this profile was lost". The Insights page pairs FB and IG the same way (active first).
+- Every dashboard page, login, signup, link-in-bio and audit report now has its own browser tab title (for example "Scheduler | Postzyo") instead of just "Postzyo". Pages can set it with `{% block title %}` in `base.html`.
 
 ## Owner Control Panel
 

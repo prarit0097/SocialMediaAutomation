@@ -4,7 +4,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    {% seo_meta "title" as seo_title %}{% seo_meta "description" as seo_description %}<title>{{ seo_title|default:"Postzyo" }}</title>
+    {% seo_meta "title" as seo_title %}{% seo_meta "description" as seo_description %}<title>{% block title %}{{ seo_title|default:"Postzyo" }}{% endblock %}</title>
     {% if seo_page %}
     <meta name="description" content="{{ seo_description }}">
     <link rel="canonical" href="{{ seo_canonical }}">

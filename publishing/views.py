@@ -124,6 +124,7 @@ def _upload_file_to_media(request: HttpRequest):
 def _resolve_dual_accounts(base_account: ConnectedAccount):
     """
     Resolve paired Facebook + Instagram connected accounts for one business entity.
+    Active rows win over old disconnected rows that still share the same Instagram id.
     """
     fb_account = None
     ig_account = None
@@ -135,20 +136,20 @@ def _resolve_dual_accounts(base_account: ConnectedAccount):
                 platform=INSTAGRAM,
                 user=base_account.user,
                 ig_user_id=base_account.ig_user_id,
-            ).first()
+            ).order_by("-is_active", "-created_at").first()
             if not ig_account:
                 ig_account = ConnectedAccount.objects.filter(
                     platform=INSTAGRAM,
                     user=base_account.user,
                     page_id=base_account.ig_user_id,
-                ).first()
+                ).order_by("-is_active", "-created_at").first()
     elif base_account.platform == INSTAGRAM:
         ig_account = base_account
         fb_account = ConnectedAccount.objects.filter(
             platform=FACEBOOK,
             user=base_account.user,
             ig_user_id=base_account.page_id,
-        ).first()
+        ).order_by("-is_active", "-created_at").first()
 
     if not fb_account or not ig_account:
         return None, None, (
