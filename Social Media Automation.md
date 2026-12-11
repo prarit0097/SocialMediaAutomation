@@ -56,7 +56,7 @@ Three free growth features, picked from the market research:
 
 ## December 11, 2026 Full Review Passes
 
-A full code, folder and live-app review, run three times. Fixes:
+A full code, folder and live-app review, run three times (PR 8, merged and deployed to postzyo.com on 11 Dec 2026 at main `95f2a83`, after 504 tests passed three times; pre-deploy backups `db-20261211T174720Z.dump` and `media-20261211T174720Z.tar.gz` in `/var/backups/postzyo`). Fixes:
 
 - Link-in-bio editor: saving an existing page with an empty or invalid address no longer crashes (500). The error is shown, and the share link keeps pointing at the saved address instead of the unsaved one (which, for a taken address, used to point at someone else's page).
 - Planning: after "Add Item", the start time is filled in again, so the next item does not fail with an empty date.
