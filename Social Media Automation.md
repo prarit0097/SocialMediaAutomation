@@ -63,6 +63,7 @@ A full code, folder and live-app review, run three times. Fixes:
 - Insights: the third summary card is now labelled "Total Posts" (it always showed post counts).
 - Scheduler "Facebook + Instagram (Both)": when an Instagram account is still linked to an old, disconnected Facebook Page as well as the current one, the active Page is used. Before, the newest row won, so scheduling failed with "Meta access to this profile was lost". The Insights page pairs FB and IG the same way (active first).
 - Every dashboard page, login, signup, link-in-bio and audit report now has its own browser tab title (for example "Scheduler | Postzyo") instead of just "Postzyo". Pages can set it with `{% block title %}` in `base.html`.
+- Subscription page: plan prices now come from the live plan settings (the owner panel "Plans & pricing" labels), like the homepage and pricing page. Before, the page always showed INR 6,000 and INR 70,000, even if the owner changed the price that Razorpay charges.
 
 ## Owner Control Panel
 

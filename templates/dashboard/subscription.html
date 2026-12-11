@@ -21,7 +21,7 @@
     <article class="hero-stat">
       <span class="hero-stat-label">Billing Note</span>
       <strong>Transparent pricing</strong>
-      <p>Monthly plan: INR 6,000. Yearly plan: INR 70,000.</p>
+      <p>Monthly plan: {{ subscription.plans.monthly.price_label }}. Yearly plan: {{ subscription.plans.yearly.price_label }}.</p>
     </article>
     <article class="hero-stat">
       <span class="hero-stat-label">Current Access</span>
@@ -68,7 +68,7 @@
     <article class="subscription-plan-card">
       <p class="subscription-plan-tag">Most used</p>
       <h3>Monthly Growth</h3>
-      <p class="subscription-plan-price">INR 6,000 <span>/ month</span></p>
+      <p class="subscription-plan-price">{{ subscription.plans.monthly.price_label }}</p>
       <p class="subscription-plan-copy">Best for operators who want agile month-wise execution and optimization.</p>
       <button
         class="btn subscription-pay-btn{% if subscription.is_monthly_active or subscription.is_yearly_active %} is-disabled{% endif %}"
@@ -87,7 +87,7 @@
       <span class="subscription-featured-badge">Recommended</span>
       <p class="subscription-plan-tag">Best value</p>
       <h3>Yearly Scale</h3>
-      <p class="subscription-plan-price">INR 70,000 <span>/ year</span></p>
+      <p class="subscription-plan-price">{{ subscription.plans.yearly.price_label }}</p>
       <p class="subscription-plan-copy">Perfect for consistent long-term campaigns with lower effective monthly cost.</p>
       <p class="subscription-plan-note">Save big across 12 months and reduce renewal overhead.</p>
       <button
