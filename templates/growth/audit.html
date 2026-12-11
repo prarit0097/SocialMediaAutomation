@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block page_styles %}<link rel="stylesheet" href="{% static 'growth/growth.css' %}">{% endblock %}
+{% block content %}
+<section class="card gz-hero">
+  <div class="gz-hero-copy">
+    <p class="eyebrow">Free tool</p>
+    <h1>Free Instagram audit</h1>
+    <p class="hero-copy">Enter any public Instagram Business or Creator handle. Get a profile score out of 100, engagement rate, the best time to post in IST, and a PDF report you can share.</p>
+    <form method="post" class="gz-audit-form" novalidate>
+      {% csrf_token %}
+      <label class="gz-handle-field">
+        <span class="gz-at" aria-hidden="true">@</span>
+        <input type="text" name="handle" value="{{ handle }}" placeholder="yourbrand" aria-label="Instagram handle" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" required>
+      </label>
+      <input type="text" name="website" class="gz-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" class="btn gz-submit">Run free audit</button>
+    </form>
+    {% if error %}<p class="gz-error" role="alert">{{ error }}</p>{% endif %}
+    <div class="hero-pill-row">
+      <span class="hero-pill">No login needed</span>
+      <span class="hero-pill">Score out of 100</span>
+      <span class="hero-pill">Best time to post</span>
+      <span class="hero-pill">PDF report</span>
+    </div>
+  </div>
+  <div class="gz-hero-visual" aria-hidden="true">
+    <div class="gz-ring" style="--deg: 281deg"><div><strong>78</strong><span>Good</span></div></div>
+    <ul class="gz-mini-bars">
+      <li><span>Engagement</span><i style="--w: 80%"></i></li>
+      <li><span>Consistency</span><i style="--w: 64%"></i></li>
+      <li><span>Content mix</span><i style="--w: 100%"></i></li>
+    </ul>
+  </div>
+</section>
+
+<section class="card">
+  <div class="section-head"><div>
+    <p class="eyebrow">What you get</p>
+    <h2>A clear report in under a minute</h2>
+  </div></div>
+  <div class="gz-feature-grid">
+    <article class="gz-feature"><strong>Profile score</strong><p>Engagement, posting consistency, content mix, captions and profile completeness, each scored.</p></article>
+    <article class="gz-feature"><strong>Best time to post</strong><p>The days and hours (IST) when this account's recent posts got the most likes and comments.</p></article>
+    <article class="gz-feature"><strong>Action plan + PDF</strong><p>Simple, specific tips to grow, and a one-page PDF report you can download and share.</p></article>
+  </div>
+  <p class="meta-note">Uses public data that Instagram shares through Meta's official API. Works for Business and Creator accounts; personal accounts can't be audited.</p>
+</section>
+{% endblock %}

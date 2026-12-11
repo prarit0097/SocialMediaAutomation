@@ -1,7 +1,7 @@
 import json
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from analytics.ai_service import (
     AI_DAILY_LIMIT_MESSAGE,
+    PLAN_LANGUAGES,
     AIInsightsError,
     consume_ai_daily_quota,
     refund_ai_daily_quota,
@@ -22,6 +23,7 @@ from analytics.models import InsightSnapshot
 from analytics.services import build_insight_response
 from analytics.views import _next_post_recommendation, _normalize_posts_for_ai
 from core.throttle import throttle_per_user
+from growth.festivals import festivals_between
 from integrations.models import ConnectedAccount
 
 from .models import CalendarContentItem, ContentTag
@@ -372,10 +374,17 @@ def generate_ai_calendar_plan(request: HttpRequest) -> JsonResponse:
     if not niche:
         return _bad_request("niche is required")
 
+    language = str(payload.get("language") or "English").strip()
+    if language not in PLAN_LANGUAGES:
+        return _bad_request("language is not supported")
+    save_to_calendar = payload.get("save_to_calendar") is True
+
     if not consume_ai_daily_quota(request.user.id):
         return JsonResponse({"error": AI_DAILY_LIMIT_MESSAGE}, status=429)
 
     account_context, historical_recommendations = _planner_account_context(request.user, account_id)
+    tz = ZoneInfo(settings.CELERY_TIMEZONE)
+    start_date = timezone.localdate(timezone=tz) + timedelta(days=1)  # plans start tomorrow
     try:
         plan = generate_content_calendar_plan(
             {
@@ -383,6 +392,9 @@ def generate_ai_calendar_plan(request: HttpRequest) -> JsonResponse:
                 "goal": goal,
                 "platform": platform,
                 "duration_days": duration_days,
+                "language": language,
+                "start_date": start_date,
+                "festivals": festivals_between(start_date, duration_days),
                 "account_context": account_context,
                 "historical_recommendations": historical_recommendations,
             }
@@ -398,11 +410,47 @@ def generate_ai_calendar_plan(request: HttpRequest) -> JsonResponse:
             status=502,
         )
 
+    created_ids = _save_plan_to_calendar(request.user, plan, account_id) if save_to_calendar else []
     return JsonResponse(
         {
             "generated_at": timezone.now().isoformat(),
             "account_context": account_context,
             "historical_recommendations": historical_recommendations,
             "plan": plan,
+            "saved_item_ids": created_ids,
         }
     )
+
+
+def _save_plan_to_calendar(user, plan: dict, account_id: int | None) -> list[int]:
+    """Turn each AI plan row into a draft calendar item at its suggested time (IST)."""
+    tz = ZoneInfo(settings.CELERY_TIMEZONE)
+    account = _resolve_owned_connected_account(user, account_id)
+    created = []
+    with transaction.atomic():
+        for row in plan.get("calendar_items") or []:
+            try:
+                day = datetime.fromisoformat(row["date"]).date()
+                hour, minute = (int(v) for v in str(row.get("post_time") or "19:00").split(":"))
+                start_at = datetime(day.year, day.month, day.day, hour, minute, tzinfo=tz)
+            except (KeyError, TypeError, ValueError):
+                continue
+            title = (f"{row['festival']}: " if row.get("festival") else "") + (row.get("topic") or "AI planned post")
+            caption = "\n\n".join(part for part in [row.get("caption") or row.get("hook") or "", row.get("hashtags") or ""] if part)
+            notes = "\n".join(
+                f"{label}: {row[key]}"
+                for label, key in [("Format", "post_type"), ("Hook", "hook"), ("CTA", "cta"), ("Goal", "goal"), ("Festival", "festival")]
+                if row.get(key)
+            )
+            item = CalendarContentItem.objects.create(
+                owner=user,
+                connected_account=account,
+                title=title[:140],
+                caption=caption,
+                start_at=start_at,
+                platform=row.get("platform") if row.get("platform") in {"facebook", "instagram", "both"} else "both",
+                status=CalendarContentItem.STATUS_DRAFT,
+                notes=f"Planned by Postzyo AI\n{notes}",
+            )
+            created.append(item.id)
+    return created

@@ -60,7 +60,8 @@ class SubscriptionAccessMiddleware:
             reverse("pricing"),
             reverse("help"),
         }
-        if request.path in allowed_paths:
+        # Public growth pages (free audit, link-in-bio pages) stay open to everyone.
+        if request.path in allowed_paths or request.path.startswith(("/@", "/free-instagram-audit/")):
             return self.get_response(request)
 
         if request.method == "GET" and not request.path.startswith("/api/"):

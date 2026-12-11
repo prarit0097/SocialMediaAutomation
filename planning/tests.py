@@ -301,3 +301,37 @@ class PlanningApiTests(TestCase):
         cache.clear()
         self.assertEqual(self._post("generate_ai_calendar_plan", {"niche": "n"}).status_code, 429)
         mock_generate.assert_not_called()
+
+    @patch("analytics.ai_service._openai_json_completion")
+    def test_one_click_30_day_plan_saves_drafts_with_festivals(self, mock_ai):
+        cache.clear()
+        mock_ai.return_value = {
+            "strategy_summary": "s",
+            "calendar_items": [
+                {"post_type": "reel", "platform": "instagram", "topic": f"Topic {i}", "caption": "Line one\nLine two",
+                 "hashtags": ["ayurveda", "#wellness", "ayurveda"], "post_time": "08:30" if i == 0 else "bad"}
+                for i in range(30)
+            ],
+        }
+        with patch("planning.views.timezone.localdate", return_value=datetime(2027, 10, 20).date()):
+            res = self._post(
+                "generate_ai_calendar_plan",
+                {"niche": "Ayurveda", "duration_days": 30, "language": "Hinglish", "save_to_calendar": True},
+            )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        rows = body["plan"]["calendar_items"]
+        self.assertEqual(len(rows), 30)
+        self.assertEqual(rows[0]["date"], "2027-10-21")
+        self.assertEqual(rows[0]["hashtags"], "#ayurveda #wellness")
+        self.assertEqual((rows[0]["post_time"], rows[1]["post_time"]), ("08:30", "19:00"))
+        self.assertEqual(next(r for r in rows if r["date"] == "2027-10-29")["festival"], "Diwali")
+        self.assertIn("Hinglish", mock_ai.call_args.args[1])
+        self.assertIn("Diwali", mock_ai.call_args.args[1])
+        self.assertEqual(len(body["saved_item_ids"]), 30)
+        diwali = CalendarContentItem.objects.get(owner=self.user, title__startswith="Diwali")
+        self.assertEqual(diwali.status, "draft")
+        self.assertIn("#ayurveda", diwali.caption)
+
+    def test_ai_plan_rejects_unknown_language(self):
+        self.assertEqual(self._post("generate_ai_calendar_plan", {"niche": "n", "language": "Klingon"}).status_code, 400)

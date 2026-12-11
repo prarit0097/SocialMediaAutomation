@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% load static humanize %}
+{% block page_styles %}<link rel="stylesheet" href="{% static 'growth/growth.css' %}">{% endblock %}
+{% block content %}
+<section class="card gz-hero">
+  <div class="gz-hero-copy">
+    <p class="eyebrow">Free Instagram audit</p>
+    <h1>@{{ report.username }}</h1>
+    {% if report.name %}<p class="hero-copy">{{ report.name }}</p>{% endif %}
+    {% if report.biography %}<p class="section-copy gz-biotext">{{ report.biography }}</p>{% endif %}
+    <div class="lp-cta-row">
+      <a class="btn" href="{% url 'free_instagram_audit_pdf' audit.handle %}">Download PDF report</a>
+      <a class="btn muted" href="{% url 'free_instagram_audit' %}">Audit another account</a>
+    </div>
+    <p class="meta-note">Audited {{ audit.updated_at|date:"d M Y, H:i" }} IST from {{ report.sampled_posts }} recent posts.</p>
+  </div>
+  <div class="gz-hero-visual">
+    <div class="gz-ring" style="--deg: {{ score_deg }}deg" role="img" aria-label="Score {{ report.score }} out of 100">
+      <div><strong>{{ report.score }}</strong><span>{{ report.grade }}</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="gz-stats">
+  <article class="card gz-stat"><strong>{{ report.followers|intcomma }}</strong><span>Followers</span></article>
+  <article class="card gz-stat"><strong>{{ report.engagement_rate }}%</strong><span>Engagement rate</span></article>
+  <article class="card gz-stat"><strong>{{ report.posts_per_week }}</strong><span>Posts per week</span></article>
+  <article class="card gz-stat"><strong>{{ report.avg_likes|intcomma }}</strong><span>Avg likes per post</span></article>
+</section>
+
+<div class="gz-two-col">
+  <section class="card">
+    <h2>Score breakdown</h2>
+    <ul class="gz-bars">
+      {% for row in report.breakdown %}
+      <li>
+        <span>{{ row.label }}</span>
+        <i class="gz-track"><i style="width: {% widthratio row.points row.max 100 %}%"></i></i>
+        <b>{{ row.points }}/{{ row.max }}</b>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Best time to post</h2>
+    {% if report.best_days %}
+    <div class="gz-times">
+      <div><span class="meta-note">Best days</span>{% for d in report.best_days %}<strong>{{ d }}</strong>{% endfor %}</div>
+      <div><span class="meta-note">Best hours (IST)</span>{% for s in report.best_slots %}<strong>{{ s }}</strong>{% endfor %}</div>
+    </div>
+    {% else %}
+    <p class="section-copy">Not enough recent posts to find a reliable pattern yet. Post consistently for a few weeks and run the audit again.</p>
+    {% endif %}
+    {% if report.formats %}
+    <p class="meta-note">Recent content mix:
+      {% for name, count in report.formats.items %}{{ name }} {{ count }}{% if not forloop.last %} · {% endif %}{% endfor %}
+    </p>
+    {% endif %}
+  </section>
+</div>
+
+{% if report.tips %}
+<section class="card">
+  <p class="eyebrow">Action plan</p>
+  <h2>What to improve</h2>
+  <ol class="gz-tips">{% for tip in report.tips %}<li>{{ tip }}</li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if report.top_posts %}
+<section class="card">
+  <h2>Top recent posts</h2>
+  <div class="gz-posts">
+    {% for post in report.top_posts %}
+    <a class="gz-post" href="{{ post.permalink }}" target="_blank" rel="noopener nofollow">
+      <p>{{ post.caption|default:"(no caption)"|truncatechars:110 }}</p>
+      <span>{% if post.likes is None %}Likes hidden{% else %}{{ post.likes|intcomma }} likes{% endif %} · {{ post.comments }} comments</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card gz-cta">
+  <div>
+    <h2>Fix it with Postzyo</h2>
+    <p class="section-copy">Plan 30 days of posts with AI, schedule at your best times, and track growth for every Facebook and Instagram account.</p>
+  </div>
+  <a class="btn" href="{% if request.user.is_authenticated %}{% url 'dashboard:planning' %}{% else %}{% url 'signup' %}{% endif %}">{% if request.user.is_authenticated %}Open planner{% else %}Start free trial{% endif %}</a>
+</section>
+<p class="gz-made">Made with <a href="{% url 'landing' %}">Postzyo</a></p>
+{% endblock %}

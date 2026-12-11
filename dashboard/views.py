@@ -23,6 +23,7 @@ from django.views.decorators.http import require_http_methods
 
 from accounts.models import UserProfile
 from accounts.subscriptions import SUBSCRIPTION_PLAN_CONFIG
+from analytics.ai_service import PLAN_LANGUAGES
 from core.exceptions import MetaAPIError
 from core.services.meta_client import MetaClient
 from core.throttle import throttle_per_user
@@ -602,7 +603,7 @@ def ai_insights_page(request):
 
 @login_required
 def planning_page(request):
-    return render(request, "dashboard/planning.html")
+    return render(request, "dashboard/planning.html", {"plan_languages": PLAN_LANGUAGES})
 
 
 @login_required

@@ -61,7 +61,7 @@ class PublicSEOTests(SimpleTestCase):
     # Public pages read panel overrides (page text, site config) from the database.
     databases = {"default"}
     origin = "https://postzyo.com"
-    public_paths = ("/", "/pricing/", "/help/", "/privacy-policy/", "/terms/", "/data-deletion/", "/blog/")
+    public_paths = ("/", "/pricing/", "/help/", "/privacy-policy/", "/terms/", "/data-deletion/", "/blog/", "/free-instagram-audit/")
     paths = public_paths + tuple(f"/blog/{slug}/" for slug in ARTICLES)
 
     def get(self, path, host="postzyo.com"):

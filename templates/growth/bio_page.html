@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page.display_name }} | Links</title>
+  <meta name="description" content="{{ page.bio|default:page.display_name }}">
+  <meta property="og:title" content="{{ page.display_name }}">
+  <meta property="og:description" content="{{ page.bio|default:page.display_name }}">
+  <link rel="icon" type="image/png" href="{% static 'postzyo-favicon.png' %}">
+  <link rel="stylesheet" href="{% static 'growth/growth.css' %}">
+</head>
+<body class="gz-bio-body gz-theme-{{ page.theme }}">
+  <main class="gz-bio">
+    <div class="gz-bio-avatar" aria-hidden="true">{{ page.display_name|first|upper }}</div>
+    <h1>{{ page.display_name }}</h1>
+    {% if page.bio %}<p>{{ page.bio }}</p>{% endif %}
+    <nav aria-label="Links">
+      {% for link in page.links %}
+      <a class="gz-bio-link" href="{{ link.url }}" target="_blank" rel="noopener nofollow ugc">{{ link.title }}</a>
+      {% endfor %}
+    </nav>
+    <a class="gz-bio-made" href="{% url 'landing' %}?utm_source=linkinbio&amp;utm_medium=referral">Made with Postzyo</a>
+  </main>
+</body>
+</html>
