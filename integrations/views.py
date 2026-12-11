@@ -391,7 +391,6 @@ def meta_pages_catalog(request: HttpRequest) -> JsonResponse:
         return JsonResponse(payload)
 
     seed_account = next((a for a in accounts if a.platform == "facebook"), accounts[0])
-    connected_ids = {str(a.page_id) for a in accounts}
     credential = _resolve_user_access_token(request, request.user.id)
     user_access_token = credential.access_token if credential else ""
     app_access_token = f"{settings.META_APP_ID}|{settings.META_APP_SECRET}"

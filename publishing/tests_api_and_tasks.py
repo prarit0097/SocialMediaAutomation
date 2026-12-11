@@ -164,6 +164,29 @@ class PublishingApiTests(TestCase):
         )
 
     @patch("publishing.views.MetaClient.debug_token", return_value={"data": {"is_valid": True}})
+    def test_schedule_post_both_from_instagram_skips_newer_disconnected_page(self, _mock_debug_token):
+        # An old, now disconnected Page still linked to the same Instagram account must not be chosen.
+        ConnectedAccount.objects.create(
+            user=self.user, platform=FACEBOOK, page_id="456", page_name="Old Page",
+            ig_user_id="17890001", access_token="token", is_active=False,
+        )
+        response = self.client.post(
+            reverse("schedule_post"),
+            data={
+                "account_id": self.ig_account.id,
+                "platform": "both",
+                "message": "Hello both",
+                "media_url": "https://example.com/a.jpg",
+                "scheduled_for": (timezone.now() + timedelta(minutes=10)).isoformat(),
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(
+            set(ScheduledPost.objects.values_list("account_id", flat=True)), {self.account.id, self.ig_account.id}
+        )
+
+    @patch("publishing.views.MetaClient.debug_token", return_value={"data": {"is_valid": True}})
     def test_schedule_post_instagram_moves_to_next_available_slot_when_conflict_exists(self, _mock_debug_token):
         desired_dt = timezone.now() + timedelta(minutes=10)
         ScheduledPost.objects.create(

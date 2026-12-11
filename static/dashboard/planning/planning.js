@@ -261,6 +261,7 @@
         body: JSON.stringify(body),
       });
       createForm.reset();
+      resetStartInput();
       await loadItems();
     } catch (err) {
       alert(`Create failed: ${err.message}`);
@@ -376,9 +377,14 @@
     }
   });
 
-  (async () => {
+  // reset() empties the datetime field; refill it so the next item has a valid default time.
+  function resetStartInput() {
     const input = createForm?.querySelector("[name='start_at']");
     if (input) input.value = fmtLocalInput(new Date().toISOString());
+  }
+
+  (async () => {
+    resetStartInput();
     try {
       await loadItems();
       await loadTags();

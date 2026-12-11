@@ -420,13 +420,14 @@ def _load_single_account_insights(
 
 
 def _resolve_linked_account(account: ConnectedAccount, user=None):
+    # Prefer the active twin: disconnecting a row bumps its updated_at.
     extra = {}
     if user is not None:
         extra["user"] = user
     if account.platform == "facebook" and account.ig_user_id:
-        return ConnectedAccount.objects.filter(platform="instagram", page_id=account.ig_user_id, **extra).order_by("-updated_at", "-id").first()
+        return ConnectedAccount.objects.filter(platform="instagram", page_id=account.ig_user_id, **extra).order_by("-is_active", "-updated_at", "-id").first()
     if account.platform == "instagram":
-        return ConnectedAccount.objects.filter(platform="facebook", ig_user_id=account.page_id, **extra).order_by("-updated_at").first()
+        return ConnectedAccount.objects.filter(platform="facebook", ig_user_id=account.page_id, **extra).order_by("-is_active", "-updated_at", "-id").first()
     return None
 
 

@@ -54,6 +54,17 @@ Three free growth features, picked from the market research:
 - **One-click 30-day AI content plan** (Planning page, "AI Planner" card). The user gives a niche once, picks a language (English, Hinglish, Hindi, Marathi, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi), platform and optional account, and clicks "Generate my plan". The plan starts tomorrow; the 30-day plan has one post per day (the 7-day plan has 7) with format, topic, hook, ready caption, 5 to 10 hashtags, CTA and a posting time (IST). Indian festivals and observances in the window come from a fixed table in `growth/festivals.py` (Dec 2026 to Dec 2027; Eid dates are approximate; extend it every year) and are passed to the AI, which must not invent others; festival days are marked on the cards. With "Add every post to my calendar as a draft" ticked (default), each row becomes a draft `CalendarContentItem` at its date and time, with caption + hashtags as the caption and format/hook/CTA/goal/festival in the notes, and the calendar jumps to that month. The long output uses at least 24,000 completion tokens and a 240-second AI timeout for this call only. It still counts as one AI request against the daily per-user AI limit.
 - **Free link-in-bio page** (`/@<name>/`, editor at `/dashboard/link-in-bio/`, "Link in bio" in the app header). Each user gets one page (`growth.BioPage`): address (3 to 30 letters, numbers, dot, dash, underscore; unique), display name, short bio, one of 5 themes (Sunrise, Ocean, Forest, Midnight, Blush), up to 10 links (only http/https; a missing scheme becomes https), and a live/hidden switch. The editor shows a live phone preview and a copy-link button. The public page is a standalone mobile-first page with a "Made with Postzyo" footer link. Links open with `rel="noopener nofollow ugc"`. Public audit and link-in-bio pages stay open even for signed-in users whose plan has expired.
 
+## December 11, 2026 Full Review Passes
+
+A full code, folder and live-app review, run three times. Fixes:
+
+- Link-in-bio editor: saving an existing page with an empty or invalid address no longer crashes (500). The error is shown, and the share link keeps pointing at the saved address instead of the unsaved one (which, for a taken address, used to point at someone else's page).
+- Planning: after "Add Item", the start time is filled in again, so the next item does not fail with an empty date.
+- Insights: the third summary card is now labelled "Total Posts" (it always showed post counts).
+- Scheduler "Facebook + Instagram (Both)": when an Instagram account is still linked to an old, disconnected Facebook Page as well as the current one, the active Page is used. Before, the newest row won, so scheduling failed with "Meta access to this profile was lost". The Insights page pairs FB and IG the same way (active first).
+- Every dashboard page, login, signup, link-in-bio and audit report now has its own browser tab title (for example "Scheduler | Postzyo") instead of just "Postzyo". Pages can set it with `{% block title %}` in `base.html`.
+- Subscription page: plan prices now come from the live plan settings (the owner panel "Plans & pricing" labels), like the homepage and pricing page. Before, the page always showed INR 6,000 and INR 70,000, even if the owner changed the price that Razorpay charges.
+
 ## Owner Control Panel
 
 Postzyo has one private, owner-only control panel (Django app `control/`) that runs the whole app from the browser. The stock Django `/admin/` is switched off (`DJANGO_ADMIN_ENABLED=False`); the panel replaces it. Server-side setup, recovery and `.env` options are in [the control panel runbook](docs/control-panel-operations.md).
@@ -331,7 +342,7 @@ The Insights page is the reporting view for account-level Meta data and recent p
 What it shows:
 - total followers
 - total following
-- total post share
+- total posts (Facebook published posts / Instagram media count; the card was labelled "Total Post Share" before)
 - published posts table
 - Published Posts table hides internal post IDs from operators and shows only user-facing content/metrics columns
 - published posts message text trimmed to first 3 lines in-table for readable layout (full text available on hover)

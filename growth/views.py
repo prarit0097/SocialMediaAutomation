@@ -113,6 +113,7 @@ def _clean_links(post) -> tuple[list[dict], list[str]]:
 @require_http_methods(["GET", "POST"])
 def link_in_bio_editor(request):
     page = BioPage.objects.filter(user=request.user).first()
+    live_slug = page.slug if page else ""  # share link must not follow an unsaved (maybe invalid) address
     errors = []
     if request.method == "POST":
         slug = request.POST.get("slug", "").strip().lstrip("@").lower()
@@ -155,7 +156,7 @@ def link_in_bio_editor(request):
             "themes": BioPage.THEME_CHOICES,
             "errors": errors,
             "saved": request.GET.get("saved") == "1",
-            "public_url": request.build_absolute_uri(reverse("bio_page", kwargs={"slug": page.slug})) if page.pk else "",
+            "public_url": request.build_absolute_uri(reverse("bio_page", kwargs={"slug": live_slug})) if live_slug else "",
         },
         status=400 if errors else 200,
     )
