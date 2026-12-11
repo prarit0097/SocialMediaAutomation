@@ -148,6 +148,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
     "rest_framework",
     "django_celery_beat",
     "accounts",
@@ -157,6 +158,7 @@ INSTALLED_APPS = [
     "analytics",
     "dashboard",
     "control",
+    "growth",
 ]
 
 MIDDLEWARE = [
@@ -304,6 +306,8 @@ DAILY_INSIGHTS_POST_STATS_LIMIT = env("DAILY_INSIGHTS_POST_STATS_LIMIT")
 OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 OPENAI_MODEL = env("OPENAI_MODEL")
 OPENAI_TIMEOUT_SECONDS = env("OPENAI_TIMEOUT_SECONDS")
+# Fresh public audits per hour across all visitors (protects the Meta rate budget).
+FREE_AUDIT_GLOBAL_HOURLY_LIMIT = env.int("FREE_AUDIT_GLOBAL_HOURLY_LIMIT", default=200)
 AI_PROVIDER = env("AI_PROVIDER")
 OPENAI_BASE_URL = env("OPENAI_BASE_URL")
 OPENROUTER_API_KEY = env("OPENROUTER_API_KEY", default="")

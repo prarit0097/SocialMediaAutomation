@@ -1,6 +1,7 @@
 import json
 import math
 import re
+from datetime import timedelta
 from typing import Any
 
 import requests
@@ -85,13 +86,20 @@ def active_ai_model() -> str:
     return _resolve_ai_config()["model"]
 
 
-def _openai_json_completion(system_prompt: str, user_prompt: str, temperature: float = 0.25) -> dict[str, Any]:
+def _openai_json_completion(
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float = 0.25,
+    min_tokens: int = 0,
+    min_timeout: int = 0,
+) -> dict[str, Any]:
     cfg = _resolve_ai_config()
     if not cfg["key"]:
         raise AIInsightsError(f"{cfg['key_name']} is missing. Add it in .env and restart Django.")
 
-    timeout = int(settings.OPENAI_TIMEOUT_SECONDS or 45)
-    max_tokens = int(getattr(settings, "OPENAI_MAX_TOKENS", 1500) or 1500)
+    # Long outputs (a 30-day plan with captions) need more room than the default budget.
+    timeout = max(int(settings.OPENAI_TIMEOUT_SECONDS or 45), min_timeout)
+    max_tokens = max(int(getattr(settings, "OPENAI_MAX_TOKENS", 1500) or 1500), min_tokens)
     headers = {"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"}
     headers.update(cfg["extra_headers"])
     payload = {
@@ -622,6 +630,22 @@ def generate_profile_ai_insights(payload: dict[str, Any], focus: str | None = No
     return normalized
 
 
+PLAN_LANGUAGES = ["English", "Hinglish", "Hindi", "Marathi", "Gujarati", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Punjabi"]
+_TIME_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+
+def _normalize_hashtags(value: Any) -> str:
+    if isinstance(value, list):
+        value = " ".join(str(v) for v in value)
+    tags = []
+    for word in str(value or "").replace(",", " ").split():
+        word = word.strip()
+        if not word:
+            continue
+        tags.append(word if word.startswith("#") else f"#{word}")
+    return " ".join(dict.fromkeys(tags))[:400]
+
+
 def generate_content_calendar_plan(payload: dict[str, Any]) -> dict[str, Any]:
     # Sanitize + length-cap like `focus` — these flow verbatim into the OpenAI prompt,
     # so an unbounded/brace-laden value would inflate token cost and could perturb the
@@ -630,6 +654,10 @@ def generate_content_calendar_plan(payload: dict[str, Any]) -> dict[str, Any]:
     goal = _sanitize_focus_text(payload.get("goal"))
     platform = str(payload.get("platform") or "both").strip().lower()
     duration_days = int(payload.get("duration_days") or 7)
+    language = payload.get("language") if payload.get("language") in PLAN_LANGUAGES else "English"
+    start_date = payload.get("start_date") or timezone.localdate()
+    festivals = payload.get("festivals") if isinstance(payload.get("festivals"), list) else []
+    festival_by_date = {f["date"]: f["name"] for f in festivals if isinstance(f, dict) and f.get("date")}
     account_context = payload.get("account_context") if isinstance(payload.get("account_context"), dict) else {}
     historical_recommendations = payload.get("historical_recommendations") if isinstance(payload.get("historical_recommendations"), dict) else {}
 
@@ -638,9 +666,10 @@ def generate_content_calendar_plan(payload: dict[str, Any]) -> dict[str, Any]:
     if duration_days not in {7, 30}:
         raise AIInsightsError("duration_days must be 7 or 30.")
 
+    dates = [(start_date + timedelta(days=i)).isoformat() for i in range(duration_days)]
     system_prompt = (
-        "You are a senior content strategist building actionable social media calendars. "
-        "Return strict JSON only. Build plans that are realistic, platform-aware, and easy to schedule."
+        "You are a senior social media strategist for Indian brands building actionable content calendars. "
+        "Return strict JSON only. Build plans that are realistic, platform-aware, culturally relevant to India, and easy to schedule."
     )
     user_prompt = (
         "Create a content calendar plan.\n"
@@ -650,69 +679,68 @@ def generate_content_calendar_plan(payload: dict[str, Any]) -> dict[str, Any]:
         '  "cadence_recommendation": string,\n'
         '  "best_time_recommendation": string,\n'
         '  "calendar_items": [\n'
-        '    {\n'
-        '      "day_label": string,\n'
+        "    {\n"
+        '      "date": "YYYY-MM-DD",\n'
         '      "post_type": string,\n'
-        '      "platform": string,\n'
+        '      "platform": "facebook" | "instagram" | "both",\n'
         '      "topic": string,\n'
         '      "hook": string,\n'
+        '      "caption": string,\n'
+        '      "hashtags": [string],\n'
         '      "cta": string,\n'
-        '      "best_time_window": string,\n'
+        '      "post_time": "HH:MM" (24-hour IST),\n'
         '      "goal": string\n'
         "    }\n"
         "  ]\n"
         "}\n"
         "Rules:\n"
-        f"- Generate exactly {7 if duration_days == 7 else 12} calendar rows for this {duration_days}-day plan.\n"
-        "- Use a healthy mix of reel, carousel, image quote, educational post, and CTA post when suitable.\n"
-        "- Keep hooks short and human.\n"
-        "- Use historical recommendation context when available for time windows, format bias, or topic direction.\n"
-        "- Strategy summary should be plain English and operator-friendly.\n"
-        f"Planner input JSON:\n{json.dumps({'niche': niche, 'goal': goal, 'platform': platform, 'duration_days': duration_days, 'account_context': account_context, 'historical_recommendations': historical_recommendations}, ensure_ascii=False)}"
+        f"- Generate exactly {duration_days} calendar rows, one for each date in `dates`, in order.\n"
+        f"- Write hook, caption and CTA in {language}. Hinglish means Hindi written in Roman script mixed with English. "
+        "Keep strategy_summary, cadence_recommendation and best_time_recommendation in simple English.\n"
+        "- Each caption is ready to post: 2 to 5 short lines, a strong first line, natural emojis, and the CTA at the end.\n"
+        "- Give 5 to 10 relevant hashtags per row, mixing broad and niche tags; add Indian/local tags when relevant.\n"
+        "- On a date listed in `festivals`, make that row a festival post that ties the festival to the niche (greeting, offer or story); "
+        "a day or two before a big festival, build up to it. Never invent festivals or dates that are not in `festivals`.\n"
+        "- Use a healthy mix of reel, carousel, image, educational post, and CTA post.\n"
+        "- Use historical recommendation context when available for post_time, format bias, or topic direction.\n"
+        f"Planner input JSON:\n{json.dumps({'niche': niche, 'goal': goal, 'platform': platform, 'language': language, 'dates': dates, 'festivals': festivals, 'account_context': account_context, 'historical_recommendations': historical_recommendations}, ensure_ascii=False)}"
     )
 
-    parsed = _openai_json_completion(system_prompt, user_prompt, temperature=0.35)
+    parsed = _openai_json_completion(
+        system_prompt, user_prompt, temperature=0.4, min_tokens=24000 if duration_days == 30 else 8000, min_timeout=240
+    )
     items = parsed.get("calendar_items") if isinstance(parsed.get("calendar_items"), list) else []
+    rows = [row for row in items if isinstance(row, dict)][:duration_days]
+    default_window = str(historical_recommendations.get("best_time_window") or "").strip()
     normalized_items: list[dict[str, str]] = []
-    max_rows = 7 if duration_days == 7 else 12
-    for idx, row in enumerate(items[:max_rows], start=1):
-        if not isinstance(row, dict):
-            continue
+    for idx, day in enumerate(dates):
+        row = rows[idx] if idx < len(rows) else {}
+        row_platform = str(row.get("platform") or platform).strip().lower()
+        post_time = str(row.get("post_time") or "").strip()
+        match = _TIME_RE.match(post_time)
         normalized_items.append(
             {
-                "day_label": str(row.get("day_label") or f"Day {idx}").strip(),
-                "post_type": str(row.get("post_type") or "educational post").strip(),
-                "platform": str(row.get("platform") or platform).strip(),
+                "date": day,
+                "day_label": f"Day {idx + 1}",
+                "festival": festival_by_date.get(day, ""),
+                "post_type": str(row.get("post_type") or ("CTA post" if (idx + 1) % 5 == 0 else "educational post")).strip(),
+                "platform": row_platform if row_platform in {"facebook", "instagram", "both"} else platform,
                 "topic": str(row.get("topic") or niche).strip(),
                 "hook": str(row.get("hook") or "").strip(),
+                "caption": str(row.get("caption") or "").strip()[:2000],
+                "hashtags": _normalize_hashtags(row.get("hashtags")),
                 "cta": str(row.get("cta") or "").strip(),
-                "best_time_window": str(
-                    row.get("best_time_window") or historical_recommendations.get("best_time_window") or "Best recent window not available"
-                ).strip(),
+                "post_time": f"{int(match.group(1)):02d}:{match.group(2)}" if match else "19:00",
+                "best_time_window": str(row.get("best_time_window") or default_window or "").strip(),
                 "goal": str(row.get("goal") or goal or "Build reach and engagement").strip(),
             }
         )
 
-    if not normalized_items:
-        default_window = str(historical_recommendations.get("best_time_window") or "Best recent window not available").strip()
-        default_platform = platform if platform in {"facebook", "instagram", "both"} else "both"
-        for idx in range(1, max_rows + 1):
-            normalized_items.append(
-                {
-                    "day_label": f"Day {idx}",
-                    "post_type": "educational post" if idx % 5 else "CTA post",
-                    "platform": default_platform,
-                    "topic": niche,
-                    "hook": f"{niche.title()} content angle #{idx}",
-                    "cta": "Save this and follow for the next post.",
-                    "best_time_window": default_window,
-                    "goal": goal or "Build steady reach and engagement",
-                }
-            )
-
     return {
         "strategy_summary": str(parsed.get("strategy_summary") or "").strip() or f"Build a {duration_days}-day {platform} plan around {niche}.",
-        "cadence_recommendation": str(parsed.get("cadence_recommendation") or "").strip() or f"Stay consistent across the next {duration_days} days with a mixed post-type calendar.",
-        "best_time_recommendation": str(parsed.get("best_time_recommendation") or "").strip() or str(historical_recommendations.get("best_time_window") or "Best recent window not available"),
+        "cadence_recommendation": str(parsed.get("cadence_recommendation") or "").strip() or f"Post every day for the next {duration_days} days with a mixed format calendar.",
+        "best_time_recommendation": str(parsed.get("best_time_recommendation") or "").strip() or default_window or "Evenings (7-9 PM IST) work well for most Indian audiences.",
+        "language": language,
+        "festivals": festivals,
         "calendar_items": normalized_items,
     }

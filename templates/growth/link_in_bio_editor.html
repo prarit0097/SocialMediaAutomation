@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block page_styles %}<link rel="stylesheet" href="{% static 'growth/growth.css' %}">{% endblock %}
+{% block content %}
+<section class="card hero-card hero-split">
+  <div class="hero-main">
+    <p class="eyebrow">Link in bio</p>
+    <h1>One free page for all your links.</h1>
+    <p class="hero-copy">Put this link in your Instagram and Facebook bio. Add your shop, WhatsApp, website, offers and latest videos in one clean page.</p>
+    {% if public_url %}
+    <div class="gz-share">
+      <a class="gz-share-url" href="{{ public_url }}" target="_blank" rel="noopener">{{ public_url }}</a>
+      <button type="button" class="btn muted" data-copy="{{ public_url }}">Copy link</button>
+    </div>
+    {% endif %}
+  </div>
+  <div class="hero-rail">
+    <article class="hero-stat">
+      <span class="hero-stat-label">Status</span>
+      <strong>{% if page.pk and page.is_published %}Live{% elif page.pk %}Hidden{% else %}Not created yet{% endif %}</strong>
+      <p>{% if page.pk %}{{ page.links|length }} link{{ page.links|length|pluralize }} on your page.{% else %}Fill the form and save to go live.{% endif %}</p>
+    </article>
+  </div>
+</section>
+
+{% if saved %}<p class="gz-saved card" role="status">Saved. Your page is updated.</p>{% endif %}
+{% if errors %}
+<div class="gz-error card" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<div class="gz-two-col gz-bio-layout">
+  <section class="card">
+    <form method="post" class="form-grid" id="bioForm">
+      {% csrf_token %}
+      <label>Page address
+        <span class="gz-slug-field"><span>postzyo.com/@</span><input type="text" name="slug" value="{{ page.slug }}" required maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" autocapitalize="none" spellcheck="false"></span>
+      </label>
+      <label>Display name<input type="text" name="display_name" value="{{ page.display_name }}" maxlength="60" required data-preview="name"></label>
+      <label>Short bio<textarea name="bio" rows="2" maxlength="300" data-preview="bio">{{ page.bio }}</textarea></label>
+      <fieldset class="gz-themes">
+        <legend>Theme</legend>
+        {% for value, label in themes %}
+        <label class="gz-theme-chip gz-theme-{{ value }}"><input type="radio" name="theme" value="{{ value }}" {% if page.theme == value %}checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="gz-links">
+        <legend>Links</legend>
+        {% for row in rows %}
+        <div class="gz-link-row" {% if forloop.counter > visible_rows %}hidden{% endif %}>
+          <input type="text" name="link_title_{{ forloop.counter0 }}" value="{{ row.title }}" placeholder="Title, e.g. Shop now" maxlength="60" aria-label="Link {{ forloop.counter }} title">
+          <input type="text" name="link_url_{{ forloop.counter0 }}" value="{{ row.url }}" placeholder="https://..." maxlength="500" aria-label="Link {{ forloop.counter }} address" inputmode="url">
+        </div>
+        {% endfor %}
+        <button type="button" class="btn muted" id="bioAddLink">+ Add another link</button>
+      </fieldset>
+      <label class="gz-check"><input type="checkbox" name="is_published" {% if page.is_published or not page.pk %}checked{% endif %}> Page is live</label>
+      <button type="submit" class="btn">Save page</button>
+    </form>
+  </section>
+
+  <section class="gz-phone-wrap" aria-label="Preview">
+    <div class="gz-phone gz-bio gz-theme-{{ page.theme|default:'sunrise' }}" id="bioPreview">
+      <div class="gz-bio-avatar" data-preview-initial>{{ page.display_name|first|upper|default:"P" }}</div>
+      <h2 data-preview-name>{{ page.display_name|default:"Your name" }}</h2>
+      <p data-preview-bio>{{ page.bio }}</p>
+      {% for link in page.links %}<span class="gz-bio-link">{{ link.title }}</span>{% empty %}<span class="gz-bio-link">Your first link</span>{% endfor %}
+      <small class="gz-bio-made">Made with Postzyo</small>
+    </div>
+  </section>
+</div>
+<script src="{% static 'growth/link_in_bio.js' %}"></script>
+{% endblock %}

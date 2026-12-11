@@ -718,6 +718,20 @@ class MetaClient:
 
         return media[:limit]
 
+    def fetch_business_discovery(self, ig_user_id: str, page_access_token: str, username: str, media_limit: int = 30) -> dict:
+        """Public profile + recent media of another IG Business/Creator account.
+
+        `username` must already be validated (letters, digits, '.' and '_'); it is
+        interpolated into the field expansion.
+        """
+        media_fields = "timestamp,like_count,comments_count,media_type,media_product_type,caption,permalink"
+        fields = (
+            f"business_discovery.username({username}){{username,name,biography,website,"
+            f"followers_count,follows_count,media_count,media.limit({int(media_limit)}){{{media_fields}}}}}"
+        )
+        data = self._get(f"/{ig_user_id}", {"access_token": page_access_token, "fields": fields})
+        return data.get("business_discovery") or {}
+
     def fetch_instagram_media_stats(self, media_id: str, page_access_token: str) -> dict:
         likes_count = None
         comments_count = None

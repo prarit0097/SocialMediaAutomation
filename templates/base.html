@@ -100,6 +100,7 @@
           <a class="{% if current == 'overview' %}is-active{% endif %}" href="{% url 'dashboard:overview' %}">{% sitetext "header.app.overview" %}Overview{% endsitetext %}</a>
           <a class="{% if current == 'scheduler' %}is-active{% endif %}" href="{% url 'dashboard:scheduler' %}">{% sitetext "header.app.scheduler" %}Scheduler{% endsitetext %}</a>
           <a class="{% if current == 'planning' %}is-active{% endif %}" href="{% url 'dashboard:planning' %}">{% sitetext "header.app.planning" %}Planning{% endsitetext %}</a>
+          <a class="{% if current == 'link_in_bio' %}is-active{% endif %}" href="{% url 'link_in_bio' %}">{% sitetext "header.app.link_in_bio" %}Link in bio{% endsitetext %}</a>
           <a class="{% if current == 'insights' %}is-active{% endif %}" href="{% url 'dashboard:insights' %}">{% sitetext "header.app.insights" %}Insights{% endsitetext %}</a>
           <a class="{% if current == 'ai_insights' %}is-active{% endif %}" href="{% url 'dashboard:ai_insights' %}">{% sitetext "header.app.ai_insights" %}AI Insights{% endsitetext %}</a>
           <a class="{% if current == 'subscription' %}is-active{% endif %}" href="{% url 'dashboard:subscription' %}">{% sitetext "header.app.subscription" %}Subscription{% endsitetext %}</a>
@@ -122,6 +123,7 @@
         <nav class="topnav topnav-public">
           <a class="{% if current == 'landing' %}is-active{% endif %}" href="{% url 'landing' %}">{% sitetext "header.public.home" %}Home{% endsitetext %}</a>
           <a class="{% if current == 'pricing' %}is-active{% endif %}" href="{% url 'pricing' %}">{% sitetext "header.public.pricing" %}Pricing{% endsitetext %}</a>
+          <a class="{% if current == 'free_instagram_audit' or current == 'free_instagram_audit_report' %}is-active{% endif %}" href="{% url 'free_instagram_audit' %}">{% sitetext "header.public.free_audit" %}Free audit{% endsitetext %}</a>
           <a class="{% if current == 'login' %}is-active{% endif %}" href="{% url 'login' %}">{% sitetext "header.public.login" %}Login{% endsitetext %}</a>
           <a class="{% if current == 'help' %}is-active{% endif %}" href="{% url 'help' %}">{% sitetext "header.public.help" %}Help{% endsitetext %}</a>
           <a class="logout-link" href="{% url 'signup' %}">{% sitetext "header.public.signup" %}Signup{% endsitetext %}</a>

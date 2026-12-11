@@ -9,7 +9,7 @@ from django.http import JsonResponse
 
 def _parse_rate(rate: str) -> tuple[int, int]:
     count, period_char = int(rate.split("/")[0]), rate.split("/")[1]
-    period = {"s": 1, "m": 60, "h": 3600}.get(period_char, 60)
+    period = {"s": 1, "m": 60, "h": 3600, "d": 86400}.get(period_char, 60)
     return count, period
 
 
@@ -113,7 +113,7 @@ def throttle_per_user(rate: str, scope: str = ""):
     when Redis is the cache.
     """
     count, period_char = int(rate.split("/")[0]), rate.split("/")[1]
-    period = {"s": 1, "m": 60, "h": 3600}.get(period_char, 60)
+    period = {"s": 1, "m": 60, "h": 3600, "d": 86400}.get(period_char, 60)
 
     def decorator(view_func):
         @wraps(view_func)

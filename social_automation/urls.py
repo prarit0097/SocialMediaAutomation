@@ -14,6 +14,7 @@ urlpatterns = [
     path("robots.txt", robots_txt, name="robots"),
     path("sitemap.xml", sitemap_xml, name="sitemap"),
     path("", landing_page, name="landing"),
+    path("", include("growth.urls")),
     path("", include("accounts.urls")),
     path("auth/", include("integrations.auth_urls")),
     path("api/", include("integrations.api_urls")),

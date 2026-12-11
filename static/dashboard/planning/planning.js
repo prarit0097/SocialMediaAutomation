@@ -294,16 +294,20 @@
   aiForm?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const formData = new FormData(aiForm);
+    const submitBtn = aiForm.querySelector("button[type='submit']");
     const body = {
       niche: String(formData.get("niche") || "").trim(),
       goal: String(formData.get("goal") || "").trim(),
+      language: String(formData.get("language") || "English"),
       platform: String(formData.get("platform") || "both"),
-      duration_days: Number(formData.get("duration_days") || 7),
+      duration_days: Number(formData.get("duration_days") || 30),
+      save_to_calendar: formData.get("save_to_calendar") === "on",
     };
     const accountId = Number(formData.get("account_id") || 0);
     if (accountId > 0) body.account_id = accountId;
     try {
-      if (aiStatus) aiStatus.textContent = "Generating AI content calendar...";
+      if (submitBtn) submitBtn.disabled = true;
+      if (aiStatus) aiStatus.textContent = `Writing your ${body.duration_days}-day plan with captions and festivals. This can take a minute...`;
       const payload = await fetchJSON(`/api/planning/ai-calendar/`, {
         method: "POST",
         headers: {
@@ -314,9 +318,16 @@
       });
       const plan = payload.plan || {};
       const rows = Array.isArray(plan.calendar_items) ? plan.calendar_items : [];
+      const saved = Array.isArray(payload.saved_item_ids) ? payload.saved_item_ids.length : 0;
       if (aiStatus) {
-        aiStatus.textContent = `AI plan ready${payload.account_context?.page_name ? ` for ${payload.account_context.page_name}` : ""}. Generated ${rows.length} items.`;
+        aiStatus.textContent = `Plan ready${payload.account_context?.page_name ? ` for ${payload.account_context.page_name}` : ""}: ${rows.length} posts.` +
+          (saved ? ` ${saved} drafts added to your calendar.` : "");
       }
+      const festivals = Array.isArray(plan.festivals) ? plan.festivals : [];
+      const fmtDate = (iso) => {
+        const d = new Date(`${iso}T00:00:00`);
+        return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+      };
       if (aiResult) {
         aiResult.innerHTML = `
           <article class="ai-report-card">
@@ -324,19 +335,19 @@
             <p>${escapeHtml(plan.strategy_summary || "-")}</p>
             <p><strong>Cadence:</strong> ${escapeHtml(plan.cadence_recommendation || "-")}</p>
             <p><strong>Best time:</strong> ${escapeHtml(plan.best_time_recommendation || "-")}</p>
+            ${festivals.length ? `<p><strong>Festivals covered:</strong> ${festivals.map((f) => escapeHtml(`${f.name} (${fmtDate(f.date)})`)).join(", ")}</p>` : ""}
           </article>
           <div class="planning-ai-list">
             ${rows
               .map(
                 (row) => `
-                  <article class="planning-ai-item">
-                    <p class="eyebrow">${escapeHtml(row.day_label || "-")}</p>
+                  <article class="planning-ai-item${row.festival ? " is-festival" : ""}">
+                    <p class="eyebrow">${escapeHtml(row.day_label || "")} · ${escapeHtml(fmtDate(row.date || ""))} · ${escapeHtml(row.post_time || "")}</p>
+                    ${row.festival ? `<span class="planning-festival-badge">${escapeHtml(row.festival)}</span>` : ""}
                     <h3>${escapeHtml(row.post_type || "-")} | ${escapeHtml(row.platform || "-")}</h3>
                     <p><strong>Topic:</strong> ${escapeHtml(row.topic || "-")}</p>
-                    <p><strong>Hook:</strong> ${escapeHtml(row.hook || "-")}</p>
-                    <p><strong>CTA:</strong> ${escapeHtml(row.cta || "-")}</p>
-                    <p><strong>Best time:</strong> ${escapeHtml(row.best_time_window || "-")}</p>
-                    <p><strong>Goal:</strong> ${escapeHtml(row.goal || "-")}</p>
+                    ${row.caption ? `<p class="planning-ai-caption">${escapeHtml(row.caption)}</p>` : `<p><strong>Hook:</strong> ${escapeHtml(row.hook || "-")}</p>`}
+                    ${row.hashtags ? `<p class="planning-ai-tags">${escapeHtml(row.hashtags)}</p>` : ""}
                   </article>
                 `
               )
@@ -344,15 +355,24 @@
           </div>
         `;
       }
+      if (saved && rows[0]?.date) {
+        const first = new Date(`${rows[0].date}T00:00:00`);
+        cursor = new Date(first.getFullYear(), first.getMonth(), 1);
+        await loadItems();
+      }
       trackPixelEvent("AIPlannerGenerated", {
         platform: body.platform,
         duration_days: body.duration_days,
+        language: body.language,
         has_account_context: Boolean(body.account_id),
         generated_items: rows.length,
+        saved_items: saved,
       }, true);
     } catch (err) {
       if (aiStatus) aiStatus.textContent = `AI planner unavailable: ${err.message}`;
       if (aiResult) aiResult.innerHTML = "<p class='ai-output-empty'>Unable to generate AI content calendar.</p>";
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 

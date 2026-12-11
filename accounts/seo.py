@@ -32,6 +32,12 @@ PUBLIC_PAGES = {
         "Compare Postzyo’s monthly and annual plans for Facebook and Instagram scheduling, analytics and AI insights. Start with a free trial.",
         "2026-11-19",
     ),
+    "free_instagram_audit": PublicPage(
+        "Free Instagram Audit",
+        "Free Instagram Audit and Score | Postzyo",
+        "Get a free Instagram audit: profile score, engagement rate, best time to post and a PDF report for any public Business or Creator account.",
+        "2026-12-11",
+    ),
     "help": PublicPage(
         "Help",
         "Help with Scheduling, Meta and Billing | Postzyo",

@@ -46,6 +46,14 @@ A live check of every dashboard page found display problems, fixed in one round:
 
 Why the owner's Overview looked empty that day: the owner signed in with a second Google login, which started a fresh workspace. Its 86 accounts were created at that sign-in, so they have no older snapshots yet. The history (about 2,500 snapshots) stays with the earlier login's inactive account rows. The new rows fill in as insights refreshes run, and the 7-day change appears after a week.
 
+## December 11, 2026 Growth Tools
+
+Three free growth features, picked from the market research:
+
+- **Free Instagram audit** (`/free-instagram-audit/`, public, no login, linked as "Free audit" in the public header and in the sitemap). A visitor enters any public Instagram Business or Creator handle (or pastes the profile link). Postzyo calls Meta's official Business Discovery API (`GET /{owner-ig-id}?fields=business_discovery.username(handle){...}`) with the owner's own connected Instagram account (first active IG account whose user email is in `CONTROL_OWNER_EMAILS`), reads followers, bio, website and the last 30 posts (time, likes, comments, format, caption), and scores the profile out of 100: engagement 40, posting consistency 25 (target 4 posts a week), content mix 15, captions and hashtags 10, profile completeness 10. It also finds the best days and 3-hour slots (IST) from the posts' engagement (needs at least 6 posts), lists the top 3 posts and gives up to 6 plain tips. The report page (`/free-instagram-audit/<handle>/`, not indexed) and a one-page branded PDF (`.../report.pdf`, built with reportlab, "Made with Postzyo" footer with a link back) are shareable. Personal accounts can't be audited (Meta limit); the visitor sees a clear message. Abuse protection: 3 audits per minute and 15 per day per IP, a hidden honeypot field, a global cap of `FREE_AUDIT_GLOBAL_HOURLY_LIMIT` (default 200) audit requests per hour, the lookup is skipped when Meta app usage is at 80% or more, results are reused for 6 hours (`growth.PublicAudit`, one row per handle), and PDF downloads are capped at 30 per hour per IP. No AI is used, so the public tool costs no AI tokens.
+- **One-click 30-day AI content plan** (Planning page, "AI Planner" card). The user gives a niche once, picks a language (English, Hinglish, Hindi, Marathi, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi), platform and optional account, and clicks "Generate my plan". The plan starts tomorrow; the 30-day plan has one post per day (the 7-day plan has 7) with format, topic, hook, ready caption, 5 to 10 hashtags, CTA and a posting time (IST). Indian festivals and observances in the window come from a fixed table in `growth/festivals.py` (Dec 2026 to Dec 2027; Eid dates are approximate; extend it every year) and are passed to the AI, which must not invent others; festival days are marked on the cards. With "Add every post to my calendar as a draft" ticked (default), each row becomes a draft `CalendarContentItem` at its date and time, with caption + hashtags as the caption and format/hook/CTA/goal/festival in the notes, and the calendar jumps to that month. The long output uses at least 24,000 completion tokens and a 240-second AI timeout for this call only. It still counts as one AI request against the daily per-user AI limit.
+- **Free link-in-bio page** (`/@<name>/`, editor at `/dashboard/link-in-bio/`, "Link in bio" in the app header). Each user gets one page (`growth.BioPage`): address (3 to 30 letters, numbers, dot, dash, underscore; unique), display name, short bio, one of 5 themes (Sunrise, Ocean, Forest, Midnight, Blush), up to 10 links (only http/https; a missing scheme becomes https), and a live/hidden switch. The editor shows a live phone preview and a copy-link button. The public page is a standalone mobile-first page with a "Made with Postzyo" footer link. Links open with `rel="noopener nofollow ugc"`. Public audit and link-in-bio pages stay open even for signed-in users whose plan has expired.
+
 ## Owner Control Panel
 
 Postzyo has one private, owner-only control panel (Django app `control/`) that runs the whole app from the browser. The stock Django `/admin/` is switched off (`DJANGO_ADMIN_ENABLED=False`); the panel replaces it. Server-side setup, recovery and `.env` options are in [the control panel runbook](docs/control-panel-operations.md).
@@ -295,8 +303,8 @@ What it shows:
 - content status coloring (`draft`, `review`, `approved`, `scheduled`, `published`)
 - pillars/tags creation panel
 - quick create form for planned content items
-- AI planner form for niche, goal, platform, duration (`7` or `30` day), and optional connected account context
-- AI-generated content calendar cards with topic, hook, CTA, format, and best-time guidance per day
+- one-click AI planner form for niche, goal, language, platform, duration (`30` default or `7` day), and optional connected account context, with an "add every post to my calendar as a draft" option
+- AI-generated cards for every day with date, posting time, festival badge, format, topic, ready caption and hashtags
 - planning tag pills and AI planner result cards now escape dynamic text before rendering, so user/API/AI content cannot inject raw HTML into the page
 
 What it supports:
@@ -563,6 +571,8 @@ Stores:
 - `publishing.ScheduleChange`: history of edits and reschedules for a scheduled destination
 - `analytics.BulkInsightRefreshRun`: per-user Force Refresh All run with queued, completed, failed and skipped counters
 - `planning.ContentTag` and `planning.CalendarContentItem`: per-user pillars/tags and editorial calendar items
+- `growth.PublicAudit`: latest free Instagram audit per handle (public data and computed score only)
+- `growth.BioPage`: one link-in-bio page per user (address, name, bio, theme, links, live flag)
 - `accounts.HomepageLead`: homepage assistant follow-up request (name, email, consent time), one per normalized email
 
 ### Insight Snapshots

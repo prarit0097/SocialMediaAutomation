@@ -4708,6 +4708,54 @@ pre {
   background: #fdfefe;
 }
 
+.planning-ai-list {
+  max-height: 720px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.planning-ai-item.is-festival {
+  border-color: rgba(191, 116, 65, 0.45);
+  background: linear-gradient(135deg, #fff8ef, #fdfefe);
+}
+
+.planning-festival-badge {
+  display: inline-block;
+  margin-bottom: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--amber-strong);
+  background: var(--warning-soft);
+}
+
+.planning-ai-caption {
+  white-space: pre-line;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+.planning-ai-tags {
+  color: var(--navy);
+  font-size: 0.85rem;
+  word-break: break-word;
+}
+
+.planning-ai-check {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.planning-ai-check input,
+.gz-check input {
+  width: auto !important;
+  flex: none;
+}
+
 .planning-tag-pill {
   display: inline-flex;
   align-items: center;
