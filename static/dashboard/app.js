@@ -2616,7 +2616,8 @@
     renderComparisonTable(insightMetricsTable, comparisonRows, data);
 
     const earlyRows = (Array.isArray(data.early_engagement_monitor) ? data.early_engagement_monitor : []).map((row) => ({
-      title: `${String(row.platform || "").toUpperCase()} ${row.id}`,
+      // Show the caption start, not Meta's raw post id.
+      title: `${String(row.platform || "").toUpperCase()} · ${String(row.message || "").trim() || "Post without caption"}`,
       line: `${row.hours_since_publish ?? "-"}h | views: ${row.views ?? "-"} | likes: ${row.likes ?? "-"} | comments: ${
         row.comments ?? "-"
       } | status: ${row.status || "-"}`,
@@ -2625,7 +2626,7 @@
     renderCompactList(insightEarlyMonitor, earlyRows, "No posts in first 6-hour watch window.");
 
     const alertRows = (Array.isArray(data.low_distribution_alerts) ? data.low_distribution_alerts : []).map((row) => ({
-      title: `${String(row.platform || "").toUpperCase()} ${row.id}`,
+      title: `${String(row.platform || "").toUpperCase()} · ${String(row.message || "").trim() || "Post without caption"}`,
       line: `views ${row.views ?? "-"} vs baseline ${row.baseline_views ?? "-"} | ${row.recommendation || ""}`,
       tone: "bad",
     }));
