@@ -58,7 +58,7 @@
   .ov-badge.fb { background:#1877f2 } .ov-badge.ig { background:linear-gradient(45deg,#f09433,#dc2743,#bc1888) }
   .ov-up { color:#15803d; font-weight:700 } .ov-down { color:#b91c1c; font-weight:700 } .ov-flat { color:#9ca3af }
   .ov-health { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px }
-  .ov-health.ok { background:#dcfce7; color:#15803d } .ov-health.stale { background:#fef3c7; color:#92400e } .ov-health.no_data { background:#f1f1f4; color:#6b7280 } .ov-health.expired { background:#fee2e2; color:#b91c1c }
+  .ov-health.ok { background:#dcfce7; color:#15803d } .ov-health.stale { background:#fef3c7; color:#92400e } .ov-health.no_data { background:#f1f1f4; color:#6b7280 } .ov-id { margin-left:6px; font-size:11px; color:#8b8b9a; font-weight:500 } .ov-health.expired { background:#fee2e2; color:#b91c1c }
   .ov-acct a { color:inherit; text-decoration:none; font-weight:600 }
   .ov-acct a:hover, .ov-acct a:focus-visible { text-decoration:underline }
   .ov-pending-flag { color:#b45309; font-weight:700 }
@@ -88,7 +88,7 @@
     return String(n);
   };
   const fmtChange = (v) => {
-    if (v == null) { const s = document.createElement("span"); s.className="ov-flat"; s.textContent="—"; return s; }
+    if (v == null) { const s = document.createElement("span"); s.className="ov-flat"; s.textContent="—"; s.title="Needs about a week of daily snapshots to compare"; return s; }
     const n = Number(v);
     const s = document.createElement("span");
     s.className = n > 0 ? "ov-up" : n < 0 ? "ov-down" : "ov-flat";
@@ -154,6 +154,9 @@
       nm.href = "/dashboard/insights/?account_id=" + encodeURIComponent(r.account_id);
       nm.textContent = cleanName(r);
       wrap.appendChild(nm);
+      // Several Pages share one name; the app id tells them apart (same id as the Accounts page).
+      const idTag = document.createElement("span"); idTag.className = "ov-id"; idTag.textContent = "#" + r.account_id;
+      wrap.appendChild(idTag);
       acct.appendChild(wrap); tr.appendChild(acct);
 
       const plt = document.createElement("td");
@@ -169,7 +172,9 @@
       else { rch.textContent = fmtNum(r.reach_7d); }
       tr.appendChild(rch);
       const eng = document.createElement("td"); eng.className="ov-num"; eng.textContent = fmtNum(r.engagement_7d); tr.appendChild(eng);
-      const lp = document.createElement("td"); lp.textContent = relTime(r.last_post_at); tr.appendChild(lp);
+      const lp = document.createElement("td");
+      lp.textContent = (!r.last_post_at && r.health === "no_data") ? "—" : relTime(r.last_post_at);
+      tr.appendChild(lp);
 
       const pend = document.createElement("td"); pend.className="ov-num";
       const pc = Number(r.pending_count||0), fc = Number(r.failed_count||0);
@@ -180,14 +185,19 @@
       const h = document.createElement("td");
       const hb = document.createElement("span");
       hb.className = "ov-health " + (r.health || "no_data");
-      hb.textContent = r.health === "ok" ? "OK" : r.health === "stale" ? "Stale" : r.health === "expired" ? "Reconnect" : "No data";
+      hb.textContent = r.health === "ok" ? "OK" : r.health === "stale" ? "Stale" : r.health === "expired" ? "Reconnect" : "Waiting";
+      if (r.health === "no_data") hb.title = "No insights snapshot yet. It fills in on the next automatic refresh, or open the account and click Force Refresh.";
+      if (r.health === "stale") hb.title = "Latest snapshot is older than 36 hours";
       if (r.health === "expired") hb.title = "Meta token expired — reconnect this account";
       h.appendChild(hb); tr.appendChild(h);
 
       body.appendChild(tr);
     });
 
-    statusEl.textContent = rows.length ? (rows.length + " account(s)") : "No matching accounts.";
+    const waiting = rows.filter((r) => r.health === "no_data").length;
+    statusEl.textContent = rows.length
+      ? rows.length + " account(s)" + (waiting ? " · " + waiting + " waiting for their first insights refresh" : "")
+      : "No matching accounts.";
     table.hidden = rows.length === 0;
   }
 

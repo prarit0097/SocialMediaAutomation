@@ -177,6 +177,12 @@
     }, 3600);
   }
 
+  // Data keys are snake_case ("published_at"); show readable column titles instead.
+  function humanizeHeader(key) {
+    const text = String(key || "").replace(/_/g, " ").trim();
+    return text.replace(/\b(fb|ig|id|ai|url)\b/gi, (m) => m.toUpperCase()).replace(/^./, (c) => c.toUpperCase());
+  }
+
   function renderTable(container, rows) {
     if (!container) return;
     if (!rows.length) {
@@ -185,7 +191,7 @@
     }
 
     const headers = Object.keys(rows[0]);
-    const head = `<tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr>`;
+    const head = `<tr>${headers.map((h) => `<th>${escapeHtml(humanizeHeader(h))}</th>`).join("")}</tr>`;
     const body = rows
       .map((row) => `<tr>${headers.map((h) => `<td>${escapeHtml(row[h] ?? "")}</td>`).join("")}</tr>`)
       .join("");
@@ -265,7 +271,7 @@
       const syncStateReason = linkedIg?.is_sync_stale ? linkedIg.sync_state_reason : row.sync_state_reason;
       const fbName = cleanProfileName(row.page_name);
       const igName = linkedIg ? cleanProfileName(linkedIg.page_name) : "";
-      const displayName = linkedIg ? `${fbName} + ${igName}` : fbName;
+      const displayName = mergedProfileName(fbName, igName);
 
       merged.push({
         profile_name: displayName,
@@ -369,6 +375,13 @@
     };
   }
 
+  // A linked FB Page and IG profile usually share a name; show it once instead of "X + X".
+  function mergedProfileName(fbName, igName) {
+    if (!igName) return fbName;
+    if (!fbName || fbName.toLowerCase() === igName.toLowerCase()) return igName || fbName;
+    return `${fbName} / ${igName}`;
+  }
+
   function avatarHtml(row, avatarResolver) {
     const pageId = avatarResolver ? avatarResolver(row) : row.page_id ? String(row.page_id) : "";
     const name = row.page_name || row.platform || "Account";
@@ -442,14 +455,14 @@
     const head = `
       <tr>
         <th>S.N</th>
-        <th>profile_name</th>
-        <th>account_id</th>
-        <th>platform</th>
-        <th>page_id</th>
-        <th>ig_user_id</th>
-        <th>created_at</th>
-        <th>last_post_at</th>
-        <th>actions</th>
+        <th>Profile</th>
+        <th>App ID</th>
+        <th>Platform</th>
+        <th>FB Page ID</th>
+        <th>IG User ID</th>
+        <th>Connected</th>
+        <th>Last post</th>
+        <th>Actions</th>
       </tr>
     `;
 
@@ -539,16 +552,16 @@
 
     const head = `
       <tr>
-        <th>id</th>
-        <th>platform</th>
-        <th>message</th>
-        <th>media_url</th>
+        <th>ID</th>
+        <th>Platform</th>
+        <th>Message</th>
+        <th>Media URL</th>
         <th>Scheduled for</th>
         <th>Due / retry</th>
-        <th>status</th>
-        <th>status_note</th>
-        <th>page_name</th>
-        <th>actions</th>
+        <th>Status</th>
+        <th>Status note</th>
+        <th>Page</th>
+        <th>Actions</th>
       </tr>
     `;
 
@@ -694,7 +707,7 @@
         : "mixed";
 
       merged.push({
-        profile_name: `${cleanProfileName(fbRow.page_name)} + ${cleanProfileName(igRow.page_name)}`,
+        profile_name: mergedProfileName(cleanProfileName(fbRow.page_name), cleanProfileName(igRow.page_name)),
         platform: "fb_ig",
         page_id: fbPageId,
         ig_user_id: String(igRow.page_id || linkedIgId || ""),
@@ -753,14 +766,14 @@
     const head = `
       <tr>
         <th>#</th>
-        <th>profile</th>
-        <th>platform</th>
-        <th>fb_page_id</th>
-        <th>ig_user_id</th>
-        <th>status</th>
-        <th>connectability</th>
-        <th>reason</th>
-        <th>insights</th>
+        <th>Profile</th>
+        <th>Platform</th>
+        <th>FB Page ID</th>
+        <th>IG User ID</th>
+        <th>Status</th>
+        <th>Connectability</th>
+        <th>Reason</th>
+        <th>Insights</th>
       </tr>
     `;
     const body = mergedRows
@@ -1581,7 +1594,7 @@
           badge.className = "bulk-badge " + (r.platform === "instagram" ? "ig" : "fb");
           badge.textContent = r.platform === "instagram" ? "IG" : "FB";
           const nm = document.createElement("span");
-          nm.className = "bulk-name"; nm.textContent = r.page_name || ("Account #" + id);
+          nm.className = "bulk-name"; nm.textContent = `${r.page_name || "Account"} (#${id})`;
           item.appendChild(cb); item.appendChild(badge); item.appendChild(nm);
           bulkList.appendChild(item);
         });
@@ -1840,8 +1853,12 @@
     if (statTotalScheduled) statTotalScheduled.textContent = `${stats.total_scheduled ?? 0} total scheduled`;
     if (statPending) statPending.textContent = stats.pending ?? "-";
     if (statFailed) statFailed.textContent = stats.failed ?? "-";
-    if (statDaysLeft) statDaysLeft.textContent = data.days_left ?? "-";
-    if (statMemberSince) statMemberSince.textContent = data.member_since || "-";
+    if (statDaysLeft) {
+      // Lifetime plans have no expiry, so days_left is null; match the home page and show ∞.
+      const lifetime = String(data.subscription_expires_label || "").toLowerCase() === "lifetime";
+      statDaysLeft.textContent = data.days_left ?? (lifetime ? "∞" : "-");
+    }
+    if (statMemberSince) statMemberSince.textContent = data.member_since ? `Member since ${data.member_since}` : "-";
   }
 
   function applyProfileFormData(data) {
@@ -2458,16 +2475,16 @@
     const hasSourceName = rows.some((row) => row.source_page_name);
     const head = `
       <tr>
-        ${hasPlatform ? "<th>platform</th>" : ""}
-        ${hasSourceName ? "<th>page</th>" : ""}
-        <th>message</th>
-        <th>media</th>
-        <th>views</th>
-        <th>likes</th>
-        <th>comments</th>
-        <th>reason</th>
-        <th>published_at</th>
-        <th>scheduled_for</th>
+        ${hasPlatform ? "<th>Platform</th>" : ""}
+        ${hasSourceName ? "<th>Page</th>" : ""}
+        <th>Message</th>
+        <th>Media</th>
+        <th>Views</th>
+        <th>Likes</th>
+        <th>Comments</th>
+        <th>Reason</th>
+        <th>Published</th>
+        <th>Scheduled for</th>
       </tr>
     `;
 
@@ -2547,23 +2564,13 @@
     }
 
     if (insightMeta) {
+      // Plain-language status line; internal ids and snapshot numbers stay out of the UI.
       const fetchedAt = toIndianDateTime(data.fetched_at);
       const stats = data.post_stats_summary || {};
-      const statsText = `Post stats - Live: ${stats.live_stats_posts ?? "-"} | Cached fallback: ${
-        stats.cached_fallback_posts ?? "-"
-      } | Missing: ${stats.missing_stats_posts ?? "-"}`;
-      if (data.combined && Array.isArray(data.accounts)) {
-        const ids = data.accounts.map((row) => `${row.platform}:${row.account_id}`).join(", ");
-        insightMeta.textContent = `Accounts: ${ids} | Platform: ${data.platform || "-"} | Snapshot: ${
-          data.snapshot_id || "-"
-        } | Fetched: ${fetchedAt || "-"} | Cached: ${data.cached ? "Yes" : "No"} | ${statsText}`;
-      } else {
-        insightMeta.textContent = `Account ID: ${data.account_id || "-"} | Platform: ${
-          data.platform || "-"
-        } | Snapshot: ${data.snapshot_id || "-"} | Fetched: ${fetchedAt || "-"} | Cached: ${
-          data.cached ? "Yes" : "No"
-        } | ${statsText}`;
-      }
+      const parts = [`Updated: ${fetchedAt || "-"}`, data.cached ? "Saved data" : "Fresh from Meta"];
+      const missing = Number(stats.missing_stats_posts || 0);
+      if (missing > 0) parts.push(`${missing} post(s) have no stats from Meta yet`);
+      insightMeta.textContent = parts.join(" | ");
     }
     if (insightPageHero && insightPageName) {
       if (data.combined && Array.isArray(data.accounts)) {
@@ -2571,7 +2578,9 @@
         const igAccount = data.accounts.find((row) => row.platform === "instagram");
         const fbName = fbAccount ? fbAccount.page_name : "-";
         const igName = igAccount ? igAccount.page_name : "-";
-        insightPageName.textContent = `${fbName} + ${igName}`;
+        insightPageName.textContent = mergedProfileName(
+          fbAccount ? cleanProfileName(fbName) : "", igAccount ? cleanProfileName(igName) : ""
+        ) || "-";
       } else {
         insightPageName.textContent = data.page_name || "-";
       }
@@ -2595,7 +2604,7 @@
         const igAccount = data.accounts.find((row) => row.platform === "instagram");
         const fbName = fbAccount ? fbAccount.page_name : "Facebook";
         const igName = igAccount ? igAccount.page_name : "Instagram";
-        insightComparisonTitle.textContent = `Overall Insights of ${fbName} + ${igName}`;
+        insightComparisonTitle.textContent = `Overall Insights of ${mergedProfileName(cleanProfileName(fbName), cleanProfileName(igName))}`;
       } else {
         insightComparisonTitle.textContent = `Overall Insights of ${data.page_name || "Selected Page"}`;
       }

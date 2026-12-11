@@ -2140,6 +2140,15 @@ h3 {
   font-weight: 800;
 }
 
+.form-grid .form-field {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 800;
+}
+
 .form-grid p {
   margin: 10px 0;
 }
@@ -3397,7 +3406,8 @@ pre {
 }
 
 .accounts-table {
-  min-width: 0;
+  /* Fixed columns add up to ~980px; below this width the name column collapsed to one letter per line. */
+  min-width: 1180px;
   table-layout: fixed;
 }
 

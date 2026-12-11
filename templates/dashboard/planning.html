@@ -15,9 +15,9 @@
   </div>
   <div class="hero-rail">
     <article class="hero-stat">
-      <span class="hero-stat-label">Step 1 live</span>
+      <span class="hero-stat-label">Planning</span>
       <strong>Content Planning Suite</strong>
-      <p>Calendar planning and structured tagging are now available for each operator account.</p>
+      <p>Plan posts on a calendar and organise them with pillars and tags.</p>
     </article>
   </div>
 </section>
@@ -63,7 +63,9 @@
       </label>
       <label>Caption<textarea name="caption" rows="3"></textarea></label>
       <label>Notes<textarea name="notes" rows="2"></textarea></label>
-      <label>Tag IDs (comma-separated)<input type="text" name="tag_ids" placeholder="e.g. 1,2"></label>
+      <label>Pillars / Tags <span class="meta-note">(Ctrl/Cmd + click to pick more than one)</span>
+        <select name="tag_ids" id="planningTagSelect" multiple size="4" aria-label="Pillars and tags"></select>
+      </label>
       <button type="submit">Add Item</button>
     </form>
 
@@ -110,7 +112,11 @@
           <option value="30">30-day plan</option>
         </select>
       </label>
-      <label>Account ID (optional)<input type="number" name="account_id" placeholder="Use latest insights from a connected account"></label>
+      <div class="form-field">
+        <span>Account (optional, uses its latest insights)</span>
+        <div data-account-picker data-target="planningAiAccountId"></div>
+        <input type="hidden" name="account_id" id="planningAiAccountId">
+      </div>
       <button type="submit" class="btn">Generate AI Plan</button>
     </form>
     <div class="planning-ai-output">

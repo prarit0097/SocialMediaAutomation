@@ -155,6 +155,25 @@ class DashboardAuthTests(TestCase):
         self.assertEqual(body["checked_tokens"], 1)
         self.assertEqual(body["invalid_accounts"], [])
 
+    @patch("dashboard.views.MetaClient.debug_token")
+    def test_token_health_and_sync_status_share_partial_resync_note(self, mock_debug_token):
+        from integrations.models import MetaUserToken
+        from integrations.sync_state import resync_cache_key
+
+        user = get_user_model().objects.create_user(username="resync", password="pass12345")
+        self.client.login(username="resync", password="pass12345")
+        ConnectedAccount.objects.create(user=user, platform="facebook", page_id="fb-1", page_name="FB", access_token="t")
+        credential = MetaUserToken.objects.create(user=user, access_token="user-token")
+        cache.set(resync_cache_key(user.id, credential.generation), {"status": "partial", "errors": 2, "unresolved": 1})
+        mock_debug_token.return_value = {"data": {"is_valid": True}}
+
+        health = self.client.get("/dashboard/token-health-status/").json()
+        sync = self.client.get("/api/accounts/sync-status/").json()
+
+        self.assertTrue(health["ok"])
+        self.assertIn("3 profile(s) did not get a fresh token", health["next_steps"][0])
+        self.assertEqual(health["resync_note"], sync["warning"])
+
     def test_token_health_status_reports_red_when_no_accounts_connected(self):
         user_model = get_user_model()
         user_model.objects.create_user(username="noaccounts", password="pass12345")

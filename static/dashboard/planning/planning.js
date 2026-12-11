@@ -187,12 +187,22 @@
     const payload = await fetchJSON(`/api/planning/tags/`);
     const tags = payload.tags || [];
     tagsList.innerHTML = "";
+    const tagSelect = document.getElementById("planningTagSelect");
+    const chosen = new Set(tagSelect ? Array.from(tagSelect.selectedOptions, (o) => o.value) : []);
+    if (tagSelect) tagSelect.innerHTML = "";
     tags.forEach((tag) => {
       const pill = document.createElement("span");
       pill.className = "planning-tag-pill";
       pill.style.setProperty("--tag-color", safeTagColor(tag.color));
-      pill.textContent = `#${tag.id} ${tag.name} (${tag.category})`;
+      pill.textContent = `${tag.name} (${tag.category})`;
       tagsList.appendChild(pill);
+      if (tagSelect) {
+        const option = document.createElement("option");
+        option.value = String(tag.id);
+        option.textContent = `${tag.name} (${tag.category})`;
+        option.selected = chosen.has(option.value);
+        tagSelect.appendChild(option);
+      }
     });
   }
 
@@ -218,9 +228,9 @@
   createForm?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const formData = new FormData(createForm);
-    const tagIds = String(formData.get("tag_ids") || "")
-      .split(",")
-      .map((v) => Number(v.trim()))
+    const tagIds = formData
+      .getAll("tag_ids")
+      .map((v) => Number(v))
       .filter((v) => Number.isFinite(v) && v > 0);
 
     const startLocal = String(formData.get("start_at") || "");
