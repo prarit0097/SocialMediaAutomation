@@ -356,7 +356,9 @@ def accounts_sync_status(request: HttpRequest) -> JsonResponse:
     if resync.get("status") == "retrying":
         warnings.append("Meta token resync is incomplete. Another attempt is queued.")
     elif resync.get("status") == "partial":
-        warnings.append("Some profile tokens could not be refreshed. Reconnect or check Meta profile permissions.")
+        from dashboard.views import resync_partial_message
+
+        warnings.append(resync_partial_message(resync))
     data = {
         "meta_pages_synced": synced if synced is not None else fb_total,
         "facebook_connected_total": data.get("facebook_connected_total", fb_total),

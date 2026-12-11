@@ -31,7 +31,9 @@
     ".acct-pick-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;cursor:pointer;text-align:left;font:inherit;color:inherit}",
     ".acct-pick-item:hover{background:rgba(99,102,241,.12)}",
     ".acct-pick-item.is-selected{background:rgba(99,102,241,.18)}",
-    ".acct-pick-item-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".acct-pick-item-name{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}",
+    ".acct-pick-item-name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".acct-pick-sub{font-size:11px;color:#8b8b9a;font-weight:500}",
     ".acct-pick-empty{padding:12px;text-align:center;color:#8b8b9a;font-size:13px}",
   ].join("");
 
@@ -63,6 +65,13 @@
   function cleanName(account) {
     var name = String(account.page_name || "").replace(/\s*\(IG\)\s*$/i, "").trim();
     return name || ("Account #" + account.id);
+  }
+
+  // Many Pages share one name, so show the app id and the tail of the Meta id to tell them apart.
+  function subLabel(account) {
+    var metaId = String(account.platform).toLowerCase() === "instagram" ? account.ig_user_id : account.page_id;
+    metaId = String(metaId || "");
+    return "#" + account.id + (metaId ? " · ID …" + metaId.slice(-6) : "");
   }
 
   function initialsFor(name) {
@@ -153,6 +162,11 @@
       var label = document.createElement("span");
       label.className = "acct-pick-label";
       label.textContent = name;
+      label.title = name + " (" + subLabel(current) + ")";
+      var sub = document.createElement("span");
+      sub.className = "acct-pick-sub";
+      sub.textContent = " " + subLabel(current);
+      label.appendChild(sub);
       trigger.appendChild(label);
       trigger.appendChild(makeBadge(current.platform));
     }
@@ -170,7 +184,8 @@
       var q = String(filter || "").trim().toLowerCase();
       var matches = accounts.filter(function (a) {
         if (!q) return true;
-        return cleanName(a).toLowerCase().indexOf(q) !== -1 || String(a.id).indexOf(q) !== -1;
+        return cleanName(a).toLowerCase().indexOf(q) !== -1 || String(a.id).indexOf(q) !== -1
+          || String(a.page_id || "").indexOf(q) !== -1 || String(a.ig_user_id || "").indexOf(q) !== -1;
       });
       if (!matches.length) {
         var empty = document.createElement("div");
@@ -193,7 +208,13 @@
         item.appendChild(makeAvatar(account, name));
         var text = document.createElement("span");
         text.className = "acct-pick-item-name";
-        text.textContent = name;
+        var nameEl = document.createElement("span");
+        nameEl.textContent = name;
+        var subEl = document.createElement("span");
+        subEl.className = "acct-pick-sub";
+        subEl.textContent = subLabel(account);
+        text.appendChild(nameEl);
+        text.appendChild(subEl);
         item.appendChild(text);
         item.appendChild(makeBadge(account.platform));
         item.addEventListener("click", function () { selectAccount(account); });
@@ -201,8 +222,24 @@
       });
     }
 
+    // Cards create their own stacking contexts, so a z-index on the panel alone leaves it
+    // under the next card. Lift every ancestor while open and restore on close.
+    var lifted = [];
+    function liftAncestors() {
+      for (var el = container.parentElement; el && el !== document.body; el = el.parentElement) {
+        lifted.push([el, el.style.zIndex, el.style.position]);
+        if (window.getComputedStyle(el).position === "static") el.style.position = "relative";
+        el.style.zIndex = "30"; // below the sticky header (40)
+      }
+    }
+    function dropAncestors() {
+      lifted.forEach(function (entry) { entry[0].style.zIndex = entry[1]; entry[0].style.position = entry[2]; });
+      lifted = [];
+    }
+
     function openPanel() {
       if (!panel.hidden) return;
+      liftAncestors();
       panel.hidden = false;
       trigger.setAttribute("aria-expanded", "true");
       search.value = "";
@@ -214,6 +251,7 @@
     function closePanel() {
       if (panel.hidden) return;
       panel.hidden = true;
+      dropAncestors();
       trigger.setAttribute("aria-expanded", "false");
       document.removeEventListener("click", onOutside, true);
     }

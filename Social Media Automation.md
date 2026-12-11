@@ -32,6 +32,20 @@ A full audit (security, auth, billing, Meta publishing, Celery, analytics, front
 - Deploy: `deploy/prod/backup.sh` (DB + media backup) now runs before every update, and `update_on_vps.sh` rolls web and workers back to the previous commit if the update or the post-deploy health check fails.
 - New migrations: `dashboard 0002` (order amount, currency, refunded time) and `integrations 0009` (`ConnectedAccount.user` is now required).
 
+## December 11, 2026 Live UI Review Fixes
+
+A live check of every dashboard page found display problems, fixed in one round:
+
+- Account picker (Scheduler, Insights, AI Insights, Planning AI): the open list now sits above the cards below it. Before, it slid under them and only the first account could be clicked. Each entry also shows the app id and the last digits of the Meta id (`#219 · ID …211527`), because many Pages share one name. Search also matches Page and IG ids.
+- Accounts table: the name column no longer collapses to one letter per line (the table keeps a 1180px minimum width and scrolls sideways on narrow screens). A linked FB Page and IG profile with the same name show it once ("MovieMood", not "MovieMood + MovieMood"); different names show as `FB name / IG name`. Column titles are plain words ("Profile", "App ID", "Last post") instead of field names, across every dashboard table.
+- Overview: an account without any insights snapshot shows `Waiting` (with a tooltip) instead of `No data`, and the status line counts how many accounts are waiting for their first refresh. The 7d change dash explains that it needs about a week of snapshots. Each name shows its app id. Facebook reach stays `N/A` because Meta no longer provides Page reach.
+- Insights: the status line under the selected page is plain language (updated time, saved vs fresh, how many posts have no stats yet) instead of internal ids and snapshot numbers.
+- Token warnings: the Accounts page and the Health popup now use the same message when the last background token refresh was partial, including how many profiles missed a fresh token.
+- Profile: lifetime plans show `∞` days left (same as Home), and the date under it is labelled "Member since".
+- Planning: tags are picked from a list of the user's pillars/tags, and the AI planner uses the account picker instead of a typed account id. The "Step 1 live" label was replaced with plain copy.
+
+Why the owner's Overview looked empty that day: the owner signed in with a second Google login, which started a fresh workspace. Its 86 accounts were created at that sign-in, so they have no older snapshots yet. The history (about 2,500 snapshots) stays with the earlier login's inactive account rows. The new rows fill in as insights refreshes run, and the 7-day change appears after a week.
+
 ## Owner Control Panel
 
 Postzyo has one private, owner-only control panel (Django app `control/`) that runs the whole app from the browser. The stock Django `/admin/` is switched off (`DJANGO_ADMIN_ENABLED=False`); the panel replaces it. Server-side setup, recovery and `.env` options are in [the control panel runbook](docs/control-panel-operations.md).
@@ -207,7 +221,7 @@ The Accounts page is the operator view for connected Meta assets.
 
 What it shows:
 - merged FB / IG profile rows where a link exists
-- merged profile label shows both names (`FB page + IG profile`) to avoid hidden-page confusion
+- merged profile label shows the shared name once when the FB Page and IG profile names match, otherwise `FB name / IG name`
 - account IDs used by scheduler and insights
 - Facebook Page ID and Instagram user ID
 - connected timestamp
@@ -248,7 +262,7 @@ Important runtime meaning:
 The Overview page (`/dashboard/overview/`, top-nav "Overview") is the portfolio view across every connected account.
 
 What it shows (one sortable/searchable table, snapshot-backed so it loads fast):
-- account (page name + thumbnail + FB/IG badge), followers, 7-day follower change (green up / red down), reach (7d), engagement (7d), last post (relative), queued posts (with a ⚠ flag + count when any are failed), and a health badge (`OK` / `Stale` if the latest snapshot is older than ~36h / `No data`)
+- account (page name + thumbnail + FB/IG badge), followers, 7-day follower change (green up / red down), reach (7d), engagement (7d), last post (relative), queued posts (with a ⚠ flag + count when any are failed), and a health badge (`OK` / `Stale` if the latest snapshot is older than ~36h / `Waiting` when no snapshot exists yet); each name shows its app id so same-named Pages can be told apart
 - sortable by any column; searchable by page name; filterable by platform
 - clicking any row opens that account's Insights (`/dashboard/insights/?account_id=...`)
 
@@ -291,7 +305,8 @@ What it supports:
 - API-backed pillar/tag management
 - item updates (including drag/drop date movement)
 - OpenAI-backed content planner endpoint at `POST /api/planning/ai-calendar/`
-- optional profile-aware planning when account ID is provided and latest snapshot/post history exists
+- optional profile-aware planning when an account is picked in the AI planner's account picker and latest snapshot/post history exists
+- the create form picks pillars/tags from a multi-select filled from the user's own tags (no typed tag ids)
 - connected-account context is accepted only when that account belongs to the logged-in user, and it now includes follower counts from the latest snapshot
 - planned times are sent to the server as real UTC instants from the browser's timezone, so items show at the time the user picked and open the Scheduler with that local time
 - month boundaries use `CELERY_TIMEZONE` (IST); invalid ids return 400, over-long tag names (80) or titles (140) return 400, tag colours must be `#rgb`/`#rrggbb`, a duplicate tag returns 409, and non-English tag names get a valid slug
@@ -524,6 +539,7 @@ Behavior:
 - "no connected accounts" is treated as action required, not healthy
 - token-health cache is scoped per user request context so one user does not see another user's cached health state
 - once active Meta accounts are connected in the workspace, topbar Health shows green by default unless tokens are explicitly marked invalid/expired by Meta
+- when the last background token resync was partial, Health adds the same note the Accounts page shows (how many profiles missed a fresh token), so the two never disagree
 
 ### Scheduled Posts
 Model: `publishing.ScheduledPost`

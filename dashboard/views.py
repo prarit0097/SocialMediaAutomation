@@ -637,7 +637,32 @@ def public_url_status(request):
 
 @login_required
 def token_health_status(request):
-    return JsonResponse(_token_health_payload(request.user))
+    payload = _token_health_payload(request.user)
+    note = _resync_partial_note(request.user)
+    if note:
+        # Keep Health in step with the Accounts page warning about the last token refresh.
+        payload = {**payload, "resync_note": note, "next_steps": [note, *payload.get("next_steps", [])]}
+    return JsonResponse(payload)
+
+
+def _resync_partial_note(user) -> str | None:
+    from integrations.models import MetaUserToken
+    from integrations.sync_state import resync_cache_key
+
+    generation = MetaUserToken.objects.filter(user=user).values_list("generation", flat=True).first()
+    resync = (cache.get(resync_cache_key(user.id, generation)) or {}) if generation else {}
+    if resync.get("status") != "partial":
+        return None
+    return resync_partial_message(resync)
+
+
+def resync_partial_message(resync: dict) -> str:
+    failed = int(resync.get("errors") or 0) + int(resync.get("unresolved") or 0)
+    count = f"{failed} profile(s)" if failed else "Some profiles"
+    return (
+        f"{count} did not get a fresh token in the last refresh. Their existing tokens stay in use; "
+        "if one of them stops publishing, reconnect it from Accounts."
+    )
 
 
 @login_required
