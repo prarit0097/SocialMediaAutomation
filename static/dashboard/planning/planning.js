@@ -204,6 +204,12 @@
         tagSelect.appendChild(option);
       }
     });
+    if (tagSelect && !tags.length) {
+      const empty = document.createElement("option");
+      empty.disabled = true;
+      empty.textContent = "No pillars or tags yet. Create one below.";
+      tagSelect.appendChild(empty);
+    }
   }
 
   const calendarLoadFailed = (err) => {

@@ -972,6 +972,7 @@ def _build_low_distribution_alerts(posts: list[dict]) -> list[dict]:
             alerts.append(
                 {
                     "id": post.get("id"),
+                    "message": str(post.get("message") or "")[:80],
                     "platform": platform,
                     "published_at": post.get("published_at").isoformat() if post.get("published_at") else None,
                     "views": int(views),
@@ -1005,6 +1006,7 @@ def _build_early_engagement_monitor(posts: list[dict]) -> list[dict]:
             {
                 "id": post.get("id"),
                 "platform": post.get("platform"),
+                "message": str(post.get("message") or "")[:80],
                 "published_at": published_at.isoformat(),
                 "hours_since_publish": round(age_hours, 2),
                 "views": post.get("views"),
