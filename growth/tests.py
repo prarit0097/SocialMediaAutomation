@@ -163,6 +163,12 @@ class LinkInBioTests(TestCase):
     def test_editor_renders(self):
         self.assertEqual(self.client.get(reverse("link_in_bio")).status_code, 200)
 
+    def test_invalid_edit_keeps_live_address(self):
+        self._post()
+        res = self._post(slug="")  # used to crash building the share link from the bad slug
+        self.assertEqual(res.status_code, 400)
+        self.assertContains(res, "/@mybrand/", status_code=400)
+
 
 class FestivalTests(TestCase):
     def test_window(self):
